@@ -1,0 +1,156 @@
+/* Same compact control for the composer, member rows and assignment sheet. */
+#modelPicker{
+  --power:#562ca5;--muted:#767679;--railInset:14px;
+  position:fixed;inset:auto;margin:0;z-index:12;
+  display:block;width:min(270px,calc(100vw - 20px));padding:6px;
+  border:.5px solid #1615221c;border-radius:17px;outline:0;background:#fff;color:#232326;
+  box-shadow:0 10px 23px -7px #1d17251c,0 2px 6px -2px #160f210a;
+  font-size:13px;line-height:1.4;letter-spacing:-.08px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#modelPicker.dial{width:min(256px,calc(100vw - 20px));padding:7px 12px 10px}
+#modelPicker::backdrop{background:transparent;pointer-events:none}
+#modelPicker button{border-radius:9px;transition:background .1s,color .1s}
+#modelPicker button:active{transform:none}
+#modelPicker button:focus-visible{outline:0;box-shadow:inset 0 0 0 1.5px #7543c692}
+#modelPicker .srOnly{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden;white-space:nowrap}
+.powerHead{
+  display:grid;align-items:center;justify-items:center;
+  grid-template-columns:23px minmax(0,1fr) 23px;grid-template-rows:24px 18px;
+}
+#modelPicker .dialIcon{
+  position:relative;width:26px;height:26px;border-radius:50%;
+  color:#96979a;line-height:1
+}
+.dialIcon:first-child{margin-left:-12px}
+.dialIcon:nth-child(3){margin-right:-12px}
+.dialIcon small{position:absolute;top:27px;font-size:9px;font-weight:450;color:#87858c;letter-spacing:0}
+#modelPicker .dialIcon:disabled{opacity:.65}
+#modelPicker .levelTitle{
+  height:23px;max-width:100%;padding-inline:9px;line-height:20px;
+  color:var(--power);font-size:14px;font-weight:550;letter-spacing:.02px
+}
+#modelPicker .modelJump{
+  grid-column:2;min-width:0;max-width:100%;height:20px;
+  padding:0 2px 0 6px;gap:1px;font-size:12.5px;font-weight:420;
+  line-height:17px;color:var(--muted);letter-spacing:.05px
+}
+#modelPicker .modelJump:disabled{opacity:1}
+#modelPicker .modelJump svg{opacity:.75;stroke-width:1.6}
+.modelJump span,#currentPower{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modelPicker :is(.levelTitle,.dialIcon,.modelJump):enabled:hover{color:var(--power);background:#7844c20e}
+#modelPicker .dialIcon:enabled:active svg{transform:scale(.9)}
+/* The actual drag interval runs between the two possible knob centers. */
+.power{margin-top:10px}
+.dialLoading{height:24px;border-radius:20px;background:#f4f1f8;margin:12px 0 2px}
+.effortScale{
+  --point:0%;--interval:calc((100% - 2 * var(--railInset)) / (var(--stops) - 1));
+  position:relative;isolation:isolate;height:28px;display:flex;align-items:center;
+  touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;
+}
+.effortScale::before,.trackFill{
+  position:absolute;top:2px;height:24px;border-radius:24px;pointer-events:none
+}
+.effortScale::before{
+  content:"";left:0;right:0;background:linear-gradient(105deg,#e0d6f4,#ece8f6);
+  box-shadow:inset 0 .5px 1px #3c2f590b
+}
+.trackRail{position:absolute;inset:0 var(--railInset);pointer-events:none}
+.trackFill{
+  left:calc(-1 * var(--railInset));width:calc(var(--point) + var(--railInset));
+  overflow:hidden;border-top-right-radius:0;border-bottom-right-radius:0;
+  background:radial-gradient(ellipse 82px 36px at 39% 108%,#9266d5b3,transparent),
+    radial-gradient(ellipse 65px 30px at 13% -30%,#af94e2a1,transparent),
+    linear-gradient(103deg,#69539c 0%,#7752ac 45%,#4b306e 76%,#4d2b81 100%);
+  transition:width .17s cubic-bezier(.2,.84,.3,1);
+}
+/* Two small repeating layers. Only transform and opacity animate at rest. */
+.trackFill::before,.trackFill::after{
+  position:absolute;content:"";inset:0 -230px 0 0;background-repeat:repeat-x;
+  background-size:230px 24px;animation:constellation 44s linear infinite
+}
+.trackFill::before{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='24' fill='none' stroke-linecap='round' stroke='%23f9f2ff'%3E%3Cpath stroke-opacity='.62' stroke-width='1.95' d='M9 14h.01M21 8h.01M50 12h.01M62 5h.01M97 22h.01M118 6h.01M134 17h.01M160 11h.01M181 5h.01M194 16h.01M223 11h.01'/%3E%3Cpath stroke-opacity='.4' stroke-width='1.45' d='M4 9h.01M37 20h.01M52 6h.01M66 18h.01M87 8h.01M104 9h.01M114 18h.01M128 20h.01M150 2h.01M169 17h.01M198 4h.01M216 19h.01'/%3E%3C/svg%3E")
+}
+.trackFill::after{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='24' fill='none' stroke-linecap='round' stroke='%23e0c6ff'%3E%3Cpath stroke-opacity='.6' stroke-width='2.5' d='M12 9h.01M19 15h.01M53 20h.01M78 13h.01M106 3h.01M125 7h.01M143 6h.01M166 8h.01M190 13h.01M205 20h.01M224 6h.01'/%3E%3Cpath stroke-width='.95' d='M14 13h.01M45 5h.01M58 17h.01M69 21h.01M88 4h.01M107 16h.01M122 17h.01M147 10h.01M166 14h.01M201 5h.01M224 14h.01'/%3E%3C/svg%3E");
+  animation:constellation 25s linear infinite,twinkle 3.2s ease-in-out alternate infinite
+}
+@keyframes constellation{to{transform:translate3d(-230px,0,0)}}
+@keyframes twinkle{from{opacity:.65}to{opacity:1}}
+.trackFill i{
+  position:absolute;right:0;top:0;bottom:0;width:48px;opacity:0;
+  background:radial-gradient(ellipse at right center,#f9dcff8c,transparent 72%);
+  transition:opacity .2s
+}
+.dialKnob{
+  display:grid;place-items:center;position:absolute;left:var(--point);top:0;
+  width:28px;height:28px;transform:translateX(-50%);color:var(--power);
+  background:white;border-radius:50%;box-shadow:0 0 0 .5px #14132221,0 1px 3px #160d2b1a;
+  transition:left .17s cubic-bezier(.2,.84,.3,1),transform .16s,box-shadow .16s;
+}
+.dialKnob svg{stroke-width:1.65}
+#modelPicker .effortScale button{
+  position:relative;flex:1;min-width:0;height:100%;padding:0;display:block;
+  background:transparent;cursor:inherit;border-radius:20px;
+}
+#modelPicker .effortScale button:first-of-type,#modelPicker .effortScale button:last-of-type{
+  flex:0 0 calc(var(--railInset) + var(--interval) / 2)
+}
+.effortScale button::before{
+  position:absolute;content:"";top:50%;left:50%;width:3px;height:3px;
+  border-radius:50%;background:#8062aa69;transform:translate(-50%,-50%)
+}
+.effortScale button:first-of-type::before{left:var(--railInset)}
+.effortScale button:last-of-type::before{left:calc(100% - var(--railInset))}
+.effortScale button:has(~ button.at)::before,.effortScale button.at::before{opacity:0}
+#modelPicker .effortScale button:enabled:hover:not(.at)::before{background:white;opacity:.9;box-shadow:0 0 0 .8px #5c349d4a}
+#modelPicker .effortScale button:focus-visible{box-shadow:none}
+.effortScale:focus-within .dialKnob{box-shadow:0 0 0 2px #814dd386,0 2px 5px #2d134324}
+.effortScale.dragging{cursor:grabbing}
+.effortScale.dragging .trackFill{transition:none}
+.effortScale.dragging .trackFill i{opacity:1}
+.effortScale.dragging .dialKnob{
+  transform:translateX(-50%) scale(1.075);transition:transform .14s;
+  box-shadow:0 0 0 .5px #4e198529,0 2px 8px #29083d36
+}
+.effortScale.noValue .dialKnob{visibility:hidden}
+.effortScale.noValue .trackFill{
+  width:calc(100% + 2 * var(--railInset));border-radius:24px;
+  background:linear-gradient(105deg,#d3c3eb,#e7dff7 60%,#d5c7ee)
+}
+.effortScale.noValue .trackFill::after{filter:brightness(1.25)}
+.effortScale.noValue button::before{background:#694da7ad}
+.effortScale:has(:disabled){cursor:default;opacity:.7}
+.effortChoices{display:flex;gap:4px;flex-wrap:wrap}
+.effortChoices button{font-size:12px;background:#f5f4f6;flex:auto;padding:6px 8px;white-space:normal;overflow-wrap:anywhere}
+.effortChoices button[aria-checked=true]{color:var(--power);background:#f0eafa}
+@media(prefers-reduced-motion:reduce){
+  #modelPicker,#modelPicker *,#modelPicker *::before,#modelPicker *::after{animation:none;transition:none}
+}
+.pickRow,.pickerBack{justify-content:flex-start;width:100%;min-height:34px;padding:5px 11px;text-align:left}
+.pickRow{font-weight:440;font-size:13.5px;letter-spacing:-.12px}
+.pickRow>span{flex:1}
+.pickRow[aria-checked=true]{font-weight:560}
+.pickRow[aria-checked=true]>svg{stroke-width:2.1}
+.pickRow>small{margin-left:auto;font-size:11.5px;font-weight:410;color:#747a73;max-width:45%}
+.pickerBack{white-space:normal;overflow-wrap:anywhere;font-size:13px;font-weight:530;min-height:32px;color:#545953;padding-left:5px}
+.pickerNote,.pickerWarn{padding:9px 11px;font-size:12px;line-height:1.6;color:#6a7068;overflow-wrap:anywhere}
+.pickerWarn{background:#fff4eb;color:#9e4121;border-radius:11px;margin-top:5px}
+.pickerWarn button{font-size:12px;color:inherit;padding:3px 6px;margin-left:2px;font-weight:560}
+.modelFilter{padding:2px 3px 6px;gap:4px;border-bottom:1px solid #eaeae9;margin-bottom:5px}
+.modelFilter input{padding:0 8px 0 0;min-width:0;flex:1;height:30px;background:none;appearance:none}
+.modelFilter input::placeholder{color:#8c9189}
+.modelResults{max-height:min(325px,41vh);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.modelResults .pickerNote{text-align:center;padding-block:24px}
+.modelResults .pickRow>span{white-space:normal;overflow-wrap:anywhere}
+#modelPicker.above:has(.modelResults){flex-direction:column-reverse}
+#modelPicker.above .modelFilter{border:none;border-top:1px solid #eaeae9;margin:5px 0 0;padding:6px 3px 2px}
+#modelPicker:has(.modelResults){display:flex;flex-direction:column}
+.pickRow,.pickerBack,.modelFilter,.readback{display:flex;align-items:center;min-width:0;gap:8px}
+.pickRow>span,.pickRow>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pickRow[aria-checked=true]{color:var(--power)}
+#modelPicker .pickRow:enabled:hover{background:#f5f2fa}
+#modelPicker .modelFilter button{width:26px;height:26px;border-radius:50%;color:#737277}
+.readback{font-size:12px;padding:7px 10px;color:#706e75;border-bottom:1px solid #efedf0;margin-bottom:4px}
+.readback small{margin-left:auto;font-size:11.5px}

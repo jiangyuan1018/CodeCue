@@ -1,0 +1,26 @@
+# Build products and local tools
+node_modules/
+.build/
+*.app/
+*.dSYM/
+DerivedData/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+*.log
+coverage/
+
+# Local settings and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+
+# Optional local CodeCue data directory
+.codecue/

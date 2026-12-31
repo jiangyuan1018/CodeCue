@@ -1,0 +1,52 @@
+const paths={
+  bolt:'M13.6 2.5a.9.9 0 0 1 1.6.8l-1.6 6h5.6a.9.9 0 0 1 .7 1.5L10.4 22a.9.9 0 0 1-1.6-.8l1.6-6.5H4.8a.9.9 0 0 1-.7-1.5Z',
+  infinity:'M12 12C9.7 9.2 8.2 7.6 5.9 7.6a4.4 4.4 0 1 0 0 8.8C10.4 16.4 13.6 7.6 18.1 7.6a4.4 4.4 0 1 1 0 8.8c-2.3 0-3.8-1.6-6.1-4.4Z',
+  tune:'M4 7h6m4 0h6M4 17h2m4 0h10M14 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  account:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM6.5 19c.5-5.8 10.5-5.8 11 0',
+  dots:'M5 12h.1m6.9 0h.1m6.9 0h.1',
+  stop:'M6 6h12v12H6z',
+  panel:'M4 4h16q1 0 1 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 1-2M9 4v16',
+  columns:'M4 4h16q1 0 1 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 1-2M9 4v16m6-16v16',
+  plus:'M12 4v16M4 12h16', search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5',
+  inbox:'M3 13l3-8h12l3 8v6H3zM3 13h5l2 3h4l2-3h5',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
+  settings:'M10 2h4l.8 2.7 2 .9 2.7-1 2 3.5-2 2V14l2 2-2 3.4-2.7-1-2 .9L14 22h-4l-.8-2.7-2-.9-2.7 1-2-3.4 2-2v-4l-2-2 2-3.4 2.7 1 2-.9zM15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 1 1 7.2 0',
+  folder:'M3 6q0-2 2-2h5l2 3h7q2 0 2 2v9q0 2-2 2H5q-2 0-2-2z',
+  branch:'M6 3v12m0 0a3 3 0 1 0 0 6 3 3 0 1 0 0-6Zm12-6a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm0 0c0 7-9 2-11 6',
+  down:'M6 9l6 6 6-6',next:'M9 6l6 6-6 6',back:'M15 6l-6 6 6 6',up:'M12 20V4m-7 7 7-7 7 7',right:'M4 12h16m-7-7 7 7-7 7',
+  screen:'M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M8 21h8m-4-4v4M12 14V7m-3 3 3-3 3 3',
+  monitor:'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M9 21h6m-3-3v3M10 8l5 3-5 3z',
+  reset:'M3 4v6h6M3 10a9 9 0 1 1 2 8',help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9.5 9a2.6 2.6 0 1 1 4 2.2c-1.2.7-1.5 1.1-1.5 2.2M12 17h.01',
+  list:'M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1',
+  wave:'M2 10v4M7 6v12M12 2v20M17 7v10M22 10v4',
+  mic:'M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0ZM5 10v1a7 7 0 1 0 14 0v-1M12 18v4M9 22h6',
+  split:'M3 12h3c6 0 5-7 10-7h5m-3-3 3 3-3 3M6 12c6 0 5 7 10 7h5m-3-3 3 3-3 3M12 12h9m-3-3 3 3-3 3',
+  sandbox:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10',
+  pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',x:'M6 6l12 12M6 18 18 6',
+  expand:'M9 4H4v5M4 15v5h5m6 0h5v-5m0-6V4h-5',
+  check:'M4 12l5 5L20 6',done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM8 12l3 3 5-6',
+  file:'M6 3h8l5 5v13H5V3h1M14 3v6h5M9 13h6M9 17h5',code:'M6 7l-5 5 5 5m12-10 5 5-5 5M14 4l-4 16',
+  terminal:'M4 5l7 7-7 7m9-1h7',
+  pen:'M3 21l1-5L18 2l4 4L8 20zM15 5l4 4',
+  lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2M7 10V7a5 5 0 1 1 10 0v3M12 14v3',
+  message:'M4 4h16q1 0 1 2v10q0 2-2 2H9l-6 4V6q0-2 1-2M8 9h8M8 13h5',
+  users:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20c0-8 16-8 16 0M17 4c4 1 4 7 0 8m2 3q3 1 3 5',
+  copy:'M10 9h10v12H9V9h1M14 6V3H4v12h2',alert:'M12 3l10 17H2zM12 9v4m0 3h.01',
+  dash:'M5 12h14',send:'M3 3l19 9-19 9 3-9zM6 12h13',folderOpen:'M3 18V5h7l2 3h7v2M3 19l3-8h16l-3 8z',
+  replay:'M4 12a8 8 0 1 1 2 5M4 5v7h6',dot:'M12 12h.01',volume:'M4 9v6h4l5 4V5L8 9zM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12'
+}
+function I(n,s=16){return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(['pause','dots'].includes(n)?2.9:1.75)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>'}
+const marks={
+ codex:'<rect x="1" y="2" width="26" height="24" rx="7" fill="#20231f"/><path d="m7 9 5 5-5 5m8-1h6" stroke="white" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+ claude:Array.from({length:13},(_,i)=>'<path d="M14 14V'+(i%3?1.5:2.5)+'" transform="rotate('+(i*360/13+8)+' 14 14)" stroke="#d46b47" stroke-width="3.1" stroke-linecap="round"/>').join(''),
+ kimi:'<rect x="1" y="1" width="26" height="26" rx="7" fill="#182440"/><path d="M8 7v14m0-6 10-8M12 12l7 9" stroke="white" stroke-width="2.4" fill="none"/><circle cx="21" cy="7" r="2" fill="#56afff"/>',
+ doubao:'<rect x="1" y="1" width="26" height="26" rx="8" fill="#e5ecff"/><path d="M7 7h6a7 7 0 1 1 0 14H7z" stroke="#416dea" stroke-width="2.5" fill="none"/><circle cx="13" cy="14" r="2.2" fill="#416dea"/>',
+ dsh:'<rect x="1" y="1" width="26" height="26" rx="7" fill="#3c6bdb"/><path d="M8 7h5c10 0 10 14 0 14H8zM6 14h7" stroke="white" stroke-width="2.4" fill="none"/>',
+ trae:'<rect x="1" y="1" width="26" height="26" rx="7" fill="#dcf9e4"/><path d="M6 9l8-4 8 4-8 4zM6 13v5l6 4v-6zM22 13v5l-6 4v-6z" fill="#178344"/>',
+ cursor:'<path d="M14 1 26 8v12l-12 7-12-7V8z" fill="#282923"/><path d="M6 7l16 4-7 3-3 7z" fill="#fcfcf9"/>',
+ gemini:'<path fill="#597dec" d="M14 0Q16 12 28 14Q16 16 14 28Q12 16 0 14Q12 12 14 0Z"/>',
+ opencode:'<path fill="#2d2c2b" fill-rule="evenodd" d="M3 2h22v24H3zM8 7v14h12V7z"/><path fill="#afaeaa" d="M8 12h12v9H8z"/>'
+}
+function mark(cli,s=25){return '<svg class="logo" viewBox="0 0 28 28" width="'+s+'" height="'+s+'" aria-hidden="true">'+(marks[cli]||'<rect x="1" y="2" width="26" height="24" rx="7" fill="#edf0eb"/><path d="M6 9l5 5-5 5m8 0h7" stroke="#414942" stroke-width="2" fill="none"/>')+'</svg>'}
+document.querySelectorAll('[data-i]').forEach(e=>e.outerHTML=I(e.dataset.i,e.dataset.i==='down'?13:16))

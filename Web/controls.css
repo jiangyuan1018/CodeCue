@@ -1,0 +1,110 @@
+/* Start with the task. Switch to lanes once there's activity. */
+.quiet{height:29px;gap:5px;padding:0 7px;font-size:12.5px;color:#60665d}
+.work.welcome #composer,.work.welcome .heading,.work.welcome .footnote,.work.welcome #board .empty>svg,.work.start #add-member,.rosterHead{display:none}
+.work.welcome #board .empty{border:0;gap:16px}
+.work.welcome #board .empty h3{font-size:24px;letter-spacing:-.7px}
+.work.welcome #board .empty button{color:#fff;padding:11px 18px}
+.work.start{overflow-y:auto;max-width:920px;padding:clamp(24px,8.2vh,108px) clamp(22px,4vw,50px) 24px}
+.start #error:not([hidden]){margin:0 0 12px}
+.start .heading{order:1;padding:0 0 20px}
+.start h1{font-size:26px;font-weight:630;letter-spacing:-.65px}
+.start #composer{order:2;margin:0;padding:18px 17px 15px;box-shadow:0 3px 14px #25282108,0 1px 3px #25282105;border-color:#d3d6cf;border-radius:14px}
+.start #composer:focus-within{border-color:#848d80;box-shadow:0 0 0 3px #394c360b}
+.start .footnote{order:3;padding:11px 4px 0}
+.start .tools{margin-top:15px}
+.start #input{min-height:54px;font-size:15px}
+.start .rosterHead{display:flex;align-items:center;order:4;font-size:13px;font-weight:530;color:#70756c;margin:clamp(22px,5vh,49px) 0 9px;flex-shrink:0}
+.start .rosterHead .quiet{font-weight:460}
+.start #board{order:5;min-height:68px;display:block;overflow:hidden auto;border-top:1px solid var(--line);scrollbar-width:thin}
+.start #board .rosterEntry{container-type:normal;display:grid;grid-template-columns:minmax(130px,1fr) minmax(94px,.53fr) minmax(130px,.73fr) 34px;gap:10px;align-items:center;border:0;border-radius:0;border-bottom:1px solid #eeefec;padding:12px 0;box-shadow:none;background:transparent;min-height:65px}
+.rosterEntry .person{justify-content:flex-start;min-width:0;gap:12px;height:100%;padding:5px 8px 5px 5px;text-align:left}
+.rosterEntry .person b{font-size:14px;font-weight:570;letter-spacing:-.19px}
+.rosterEntry .person small{margin-top:2px}
+.rosterEntry.chosen .person{background:#f0f3ee}
+.rosterEntry>.icon{justify-self:end}
+.authLink{justify-self:start;min-width:0;padding:7px;color:#676e65;font-size:12px}
+.authTag{display:inline-flex;align-items:center;gap:7px;color:#747a71;font-size:12.5px;letter-spacing:0}
+.authTag.good{color:#3d644e}.authTag.good .bullet{color:#279965}
+.authTag.issue{color:#af4b27}
+.attention{min-width:16px;padding:1px 4px;border-radius:5px;background:#ffede4;color:#bb4929;font:550 11px var(--mono)}
+.modelButton{display:inline-flex;align-items:center;justify-self:start;padding:7px;gap:6px;max-width:100%;min-width:0;color:#4f544d;font-size:12.5px}
+.modelButton .modelName{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.modelButton .modelPower{min-width:0;max-width:56%;overflow:hidden;text-overflow:ellipsis;flex-shrink:0;color:#5c32a7}
+.modelButton svg{color:#81867d}
+.modelButton[aria-expanded=true],.planOption[aria-expanded=true]{background:#eff0ed;color:var(--ink)}
+#composerModel{min-width:0;max-width:min(31%,234px)}
+#composerModel .modelButton{font-weight:440;color:#252427;border-radius:18px;gap:5px;line-height:1.4;padding:0 10px;font-size:13px;height:28px}
+#composerModel .modelButton[aria-expanded=true],#composerModel .modelButton:hover{background:#f3f3f4;transition:none}
+#composerModel .modelButton:has(.modelPower)>svg{display:none}
+#send{flex-shrink:0}
+.tools:has(#composerModel:not([hidden])) .spacer{flex-basis:0}
+@media(max-width:1060px){.tools:has(#method:not([hidden])) #share span{display:none}}
+.rosterEmpty{font-size:13px;padding:20px 0;color:var(--muted)}
+.sessionRibbon{display:flex;align-items:center;border-bottom:1px solid #edeee9;padding:0 9px 4px;min-height:31px}
+.sessionRibbon .modelButton{font-size:11.8px;color:#686e63;padding:4px 6px}
+.sessionRibbon .authLink{margin-left:auto;color:#ad4f2b;flex-shrink:0}
+.lane>.topline{border-bottom:0;height:46px;min-height:40px}
+.emptyLane{display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;min-height:88%;color:#909688}
+.emptyLane p{font-size:13px;text-align:center;max-width:95%;line-height:1.6;overflow-wrap:anywhere}
+@media(max-height:735px){
+ .work.start{padding-block:22px 14px}.start .heading{padding-bottom:12px}.start .rosterHead{margin-top:23px}
+ .start #board .rosterEntry{padding-block:8px;min-height:55px}.start #input{min-height:52px}
+ .start #composer{padding-block:14px 12px}.start .tools{margin-top:9px}
+}
+@media(max-width:720px){
+ .work.start{padding-inline:16px}.start #board .rosterEntry{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;gap:4px}
+ .rosterEntry>.authLink{display:none}.rosterEntry .person{gap:7px}
+}
+dialog[data-page=accounts]{width:min(750px,94vw)}
+dialog[data-page=accounts] .dialogbody{padding:0}
+.accountGrid{display:grid;grid-template-columns:215px minmax(0,1fr);height:min(510px,74vh)}
+#cliList{padding:10px;background:#f9faf8;border-right:1px solid var(--line)}
+#cliList>button{display:flex;width:100%;gap:10px;padding:11px 9px;min-width:0;text-align:left}
+#cliList>button.selected{background:#eaece7;color:#222521}
+#cliList>button b{font-weight:550;font-size:13px}
+#cliList>button small{margin-top:2px}
+#cliList>button svg:last-child{color:#777e72}
+#cliDetails{padding:23px 25px 25px}
+.accountHead,.authPair,.quotaHead,.reading,.binaryPath,.loginHelp button{display:flex;align-items:center;gap:9px}
+.accountHead b{font-size:16px;font-weight:600}
+.accountHead small{margin-top:2px}
+.accountGrid .authPair,.quotaHead{justify-content:space-between}
+.authPair{margin-top:21px}
+.accountGrid small{color:#787e75;font-size:11.5px;font-weight:400}
+.originText{color:#7b8278;font:11.5px/1.6 var(--mono);overflow-wrap:anywhere;margin-top:6px}
+.quotaHead{margin-top:21px;border-top:1px solid var(--line);padding-top:19px}
+.quotaHead b{font-weight:580}
+#cliDetails p{margin-top:12px;line-height:1.65}
+#cliDetails p.previousSuccess{font-size:12px;color:#6a7168}
+#cliDetails .binaryPath{display:block;font:11px/1.6 var(--mono);overflow-wrap:anywhere;white-space:normal;color:#81877f;margin:21px 0 15px}
+.binaryPath svg{vertical-align:middle;margin-right:6px}
+.accountGrid .loginHelp button{margin-top:9px;border-radius:7px;background:var(--mist);padding:8px 11px}
+.loginHelp code{padding:0}
+.quotaLine{margin:18px 0}
+.quotaLine>div:first-child{display:flex;align-items:baseline;gap:12px;justify-content:space-between}
+.quotaLine b,.quotaLine strong{font-size:13px;font-weight:525}
+.quotaLine b{min-width:0;overflow-wrap:anywhere}
+.quotaLine strong{flex-shrink:0;font-variant-numeric:tabular-nums}
+.track{height:6px;margin:9px 0 6px;border-radius:10px;overflow:hidden;background:#eceeea}
+.track i{display:block;height:100%;border-radius:10px;background:#3c876a}
+.track .low{background:#df7846}
+.dialogbody .accountWarn{padding:9px 12px;border-radius:8px;color:#9a492c;background:#fff3ec;font-size:12.5px;margin:14px 0 0}
+#toast{white-space:normal;overflow-wrap:anywhere;max-width:min(660px,90vw);line-height:1.55}
+@media(max-width:630px){.accountGrid{grid-template-columns:145px minmax(0,1fr)}#cliList{padding:5px}#cliDetails{padding:14px}#cliList>button{gap:5px;padding:8px 5px}}
+/* Shortcuts are shown only for the chosen recipient or in the review sheet. */
+.targetQuota{padding:3px 4px;gap:3px;color:#577462;font-size:11px;max-width:210px;overflow:hidden}
+#foot{min-width:0;flex-wrap:wrap}
+#hint{flex:none}
+dialog[data-page=plan]{width:min(640px,94vw)}
+dialog[data-page=plan] .assignment{grid-template-columns:24px minmax(118px,150px) minmax(0,1fr)}
+dialog[data-page=plan] .constraint{grid-template-columns:190px minmax(0,1fr)}
+.jobRow>div{min-width:0}
+.jobRow>div>b{display:block}
+.planOption{max-width:100%;padding:3px 4px;margin:3px 0 0 -4px;font-size:11.5px;gap:3px;color:#59655d}
+.planOption span{overflow:hidden;text-overflow:ellipsis}
+.planOption.warning{color:#ab4e24}
+@media(max-width:530px){
+ dialog[data-page=plan] .assignment{grid-template-columns:22px 1fr}
+ dialog[data-page=plan] .assignment :is(input,textarea){grid-column:1/-1}
+ dialog[data-page=plan] .constraint{grid-template-columns:1fr;gap:8px}
+}

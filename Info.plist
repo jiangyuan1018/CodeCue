@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>CodeCue</string>
+  <key>CFBundleDisplayName</key><string>CodeCue</string>
+  <key>CFBundleExecutable</key><string>CodeCue</string>
+  <key>CFBundleIdentifier</key><string>app.codecue.desktop</string>
+  <key>CFBundleIconFile</key><string>CodeCue</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>16</string>
+  <key>CFBundleShortVersionString</key><string>0.7.3</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSDesktopFolderUsageDescription</key><string>恢复你上次选择的桌面项目，并在你派单时让对应的本机 CLI 访问该项目。</string>
+  <key>NSMicrophoneUsageDescription</key><string>听取语音任务和插话。使用云端语音时，音频会发送至你选中的火山引擎或面壁智能。</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>把你说的中文任务转成文字，交给所选的编程助手。部分设备会使用 Apple 在线识别。</string>
+</dict></plist>

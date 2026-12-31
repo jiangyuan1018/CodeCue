@@ -1,0 +1,31 @@
+{
+  "name": "codecue",
+  "version": "0.7.3",
+  "description": "A macOS workspace for assigning and steering local coding agents by voice or text.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jiangyuan1018/CodeCue.git"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "test": "node --test tests/*.test.mjs",
+    "test:picker": "bash scripts/test-picker.sh",
+    "test:picker-speed": "bash scripts/test-picker.sh --latency",
+    "test:mic": "mkdir -p .build/modules && xcrun swiftc -module-cache-path .build/modules -swift-version 5 Sources/Voice.swift tests/MicFramesTests.swift -o .build/MicFramesTests && .build/MicFramesTests",
+    "test:settings": "mkdir -p .build/modules && xcrun swiftc -module-cache-path .build/modules -swift-version 5 Sources/VoiceMode.swift tests/VoiceModeTests.swift -o .build/VoiceModeTests && .build/VoiceModeTests",
+    "start": "bash scripts/start.sh"
+  },
+  "dependencies": {
+    "acpx": "0.27.4",
+    "@anthropic-ai/claude-agent-sdk": "0.3.316",
+    "@agentclientprotocol/codex-acp": "2.18.0",
+    "@agentclientprotocol/claude-agent-acp": "0.100.0",
+    "ws": "^8.18.3"
+  }
+}
