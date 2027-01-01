@@ -3,6 +3,7 @@ import {execFile} from 'node:child_process'
 import {controls} from './controls.mjs'
 import {initialTeam} from './teams.mjs'
 import {parseCommand} from './commands.mjs'
+import {mentionsTeam} from './assignment.mjs'
 import {prepareSpaces,inspectSpace,applySpace} from './workspaces.mjs'
 
 const allowed = (team,id) => team.some(m=>m.id===id)
@@ -134,8 +135,8 @@ export class Board {
     const r=d.room(m.cwd,m.agent,base?'':m.group)
     if(!base&&m.group&&!r.s.dir)throw Error('当前任务未分派给这个助手。')
     if(m.task!==r.s.task)throw Error('当前轮次已改变，请核对后再操作。')
+    if(m.key&&m.key!==r.s.key)throw Error('会话已经切换，请重新选择。')
     if(m.op==='options'){
-      if(m.key&&m.key!==r.s.key)throw Error('会话已经切换，请重新选择。')
       return controls(d,r,m).catch(()=>{ // provider details appear inline in the correct member's sheet
         if(!r.s.configError)throw Error('会话已变化或忙碌，请稍后刷新。')
       })
@@ -143,7 +144,7 @@ export class Board {
     if(m.op==='inspect'||m.op==='apply')return this.changes(r,m.op==='apply',m.reviewId)
     if(m.op==='reply')return d.answer(r,m.id,m.option)
     if(m.op==='unqueue'){
-      if(r.s.queue.length)r.s.queue.shift()
+      if(r.s.queue.length){r.s.queue.shift();d.save()}
       d.show(r);return
     }
     if(m.op==='message'){
@@ -153,10 +154,13 @@ export class Board {
       // inline actions never use the active tab as a fallback for their target.
       const target=d.snapshot()
       target.agent=m.agent
+      if(!m.action&&!m.direct)return d.local(text,target)
       const local=parseCommand(text,target.team,target.providers)
       if(local.action==='clarify'&&m.action)throw Error(local.text)
+      if(local.action==='chat'||local.action==='silence')return d.local(text,target)
+      if(m.action&&mentionsTeam(text,target.team))throw Error('这句话涉及多位成员，请切回自动分派核对分工。')
+      if(m.action&&local.agent&&local.agent!==m.agent)throw Error('点名对象与选中的成员不同，内容已保留。请确认发给谁。')
       if(['inspect','progress'].includes(local.action)){
-        if(m.action&&local.agent&&local.agent!==m.agent)throw Error('查询对象与当前点名对象不同，请先确认成员。')
         return d.dispatch({...local,agent:local.agent||m.agent},target)
       }
       if(!m.action){
@@ -164,7 +168,10 @@ export class Board {
         return d.local(text,target)
       }
       if(!['send','queue','redirect'].includes(m.action))throw Error('未知插话方式。')
-      return d.dispatch({action:m.action,text,agent:m.agent})
+      if(m.whileBusy&&!r.job&&!r.waiting)throw Error('上一轮已经结束，补充未发送。请核对后再发送。')
+      if(local.action==='cancel')return d.dispatch({action:'cancel',agent:m.agent},target)
+      if(r.job?.stopping&&m.action!=='redirect')throw Error('正在等待停止，补充未发送。可以选择「中断后补充」更新要求。')
+      return d.dispatch({action:m.action,text,agent:m.agent},target)
     }
     if(m.op==='cancel'||m.op==='progress')return d.dispatch({action:m.op,agent:m.agent})
     if(m.op==='reset')return d.reset(r)

@@ -141,6 +141,7 @@ export class Duplex {
       case 'conversation.item.input_audio_transcription.started':
         if (s.replying) this.discard(s)
         s.user = ''
+        s.heard = ''
         this.emit({ type: 'barge' })
         break
       case 'conversation.item.input_audio_transcription.delta':
@@ -148,7 +149,7 @@ export class Duplex {
         // Seeduplex ASR supplies a revisable hypothesis, unlike assistant text deltas.
         s.user = text || s.user
         const final = e.type.endsWith('completed')
-        if (final) { s.cut = false; s.responseId = undefined }
+        if (final) { s.heard = s.user; s.cut = false; s.responseId = undefined }
         transcript('user', final)
         break
       }
@@ -189,7 +190,7 @@ export class Duplex {
     const unique = new Map(calls.filter(c => c.call_id).map(c => [c.call_id, c]))
     if (!unique.size) return
     const items = await Promise.all([...unique].map(async ([call_id, call]) => {
-      if (!s.calls.has(call_id)) s.calls.set(call_id, invoke(call, this.dispatch, this.context()))
+      if (!s.calls.has(call_id)) s.calls.set(call_id, invoke(call, this.dispatch, {...this.context(),heard:s.heard}))
       const text = await s.calls.get(call_id)
       return { role: 'tool', call_id, content: [{ type: 'input_text', text }] }
     }))

@@ -216,7 +216,8 @@ final class Bridge {
                 if p.status=="error" { problem=p.text ?? "语音连接出错" }
                 stopVoice()
             } else if p.status=="ready" && !voice.listening {
-                voice.start(cloud:true)
+                let focus = defaults.object(forKey:"speakerFocus") as? Bool ?? true
+                voice.start(cloud:true, focus:focus)
             }
         case "videoSent":
             guard p.voiceId != nil, shareStage != .off else {return}
@@ -308,6 +309,7 @@ final class Bridge {
         problem="";voice.error=""
         if !cloud {
             connecting=true
+            send("dictationStart")
             voice.start(cloud:false)
             return
         }
@@ -376,6 +378,7 @@ final class Bridge {
     }
     func boardAudio()->[String:Any] {
         ["listening":voice.listening,"speaking":voice.speaking,"level":voice.level,
+         "speakerFocus":voice.focus.rawValue,
          "caption":caption,"partial":voice.partial,"error":voice.error,
          "framesSent":framesSent,"framesConfirmed":framesConfirmed,
          "inputSeconds":voice.frames/50,"confirmedSeconds":confirmedSeconds,
@@ -402,6 +405,7 @@ final class Bridge {
                 if cloud && !VoiceKey(mode:next).exists(){settings=true}
             }
         case "mic": toggleMic()
+        case "resetSpeaker": voice.resetSpeaker()
         case "startShare": beginSharing()
         case "stopShare": stopSharing()
         case "autoSpeak":

@@ -23,6 +23,8 @@ npm start
 
 以下检查无需编程助手账号、语音密钥、麦克风或屏幕权限。GitHub Actions 也会在 macOS 上执行这些检查。
 
+首次构建或运行音频测试时，[构建脚本](scripts/voice-models.swift)会从 Hugging Face 下载约 13 MB 的 Core ML 模型和许可证。脚本锁定版本并校验 SHA-256，缓存到 `.build/VoiceSources/`。离线构建可从已完成下载的检出目录复制这份缓存。应用包内的 `Contents/Resources/VoiceModels/` 包含编译好的模型和[第三方许可说明](docs/voice-models.txt)。运行时不再下载。
+
 ```bash
 npm test
 npm run test:settings
@@ -30,7 +32,7 @@ npm run test:mic
 npm run build
 ```
 
-`npm test` 运行 `tests/*.test.mjs`，覆盖中文指令、会话、分工、工作区、账号、模型和语音协议。另两项 Swift 测试检查偏好迁移、钥匙串标识和多通道音频转换。
+`npm test` 运行 `tests/*.test.mjs`，覆盖中文指令、会话、分工、工作区、账号、模型和语音协议。Swift 测试检查偏好迁移、钥匙串标识和多通道音频转换。`npm run test:mic` 用系统 `say` 向临时文件合成两种声音，经过本机的语音过滤器检查插话、停顿后换人、挂断清理和多人模式。安装了对应中文音色时还检查中英混说和只读指令的完整性。测试结束后删除音频。这些检查无法衡量房间混响和真实的外放串音。
 
 ## 按需使用真实 CLI
 
@@ -43,6 +45,8 @@ npm run build
 | `node tests/p0.live.mjs codex --reopen` | 检查指定 CLI 的账号、模型和会话参数，可换成已安装的 CLI 标识 |
 
 **以下检查会发送真实模型指令，可能产生费用。** 仅在确有需要时单独执行。`tests/p0.live.mjs` 加 `--turns` 会向选中的 CLI 发送短指令。`tests/instances.live.mjs` 使用两个 Codex 会话。`tests/team.live.mjs` 验证多成员并行。`tests/desk.live.mjs`、`tests/steering.live.mjs` 和 `tests/backend.live.mjs` 检查编辑、插话、取消和恢复。执行前请先阅读相应文件。
+
+`node tests/directions.live.mjs` 在临时空目录调用本机 Codex 和 Claude Code，检查问进度、收件人冲突、撤单、排队记录和连续改口。测试核对 CLI 返回的随机口令，清理临时项目。它会直接调用本地指令处理逻辑，不开麦，也不消耗语音服务额度。
 
 ## 提交改动
 

@@ -174,20 +174,107 @@ test('MiniCPM notifications follow the active autoSpeak setting and contain only
 })
 
 
-for(const provider of ['minicpm','seeduplex']){
-  test(provider+' creates teammates and targets follow-ups in one voice session',async t=>{
-    const { router, desk, start, jobs, events }=fixture(t)
-    const ws=start(provider,'team')
-    let number=0
-    const say=async(args,speechStart=true)=>{
-      if(speechStart)router.handle({type:'speechStart',voiceId:'team'})
-      const {action,...fields}=args
-      const call=provider==='minicpm'?{name:action,arguments:fields}:{name:'codecue',arguments:args}, id=String(++number)
-      if(provider==='minicpm')ws.event('response.tool_call.done',{tool_call_id:id,call})
-      else ws.event('response.function_call_arguments.done',{items:[{call_id:id,...call}]})
-      await setImmediate()
-      return provider==='minicpm'?ws.out.at(-1).content:ws.out.at(-1).items[0].content[0].text
+function conversation({router, start}, provider, voiceId = 'team') {
+  const ws = start(provider, voiceId)
+  let number = 0
+  return async (args, speechStart = true) => {
+    if (speechStart) router.handle({ type: 'speechStart', voiceId })
+    const { action, ...fields } = args, id = String(++number)
+    if (provider === 'minicpm') {
+      ws.event('response.tool_call.done', { tool_call_id: id, call: { name: action, arguments: fields } })
+    } else {
+      ws.event('response.function_call_arguments.done', {
+        items: [{ call_id: id, name: 'codecue', arguments: args }]
+      })
     }
+    await setImmediate()
+    return provider === 'minicpm' ? ws.out.at(-1).content : ws.out.at(-1).items[0].content[0].text
+  }
+}
+
+for(const provider of ['minicpm','seeduplex']){
+  test(provider+' follows the last spoken subject without silently retargeting work', async t => {
+    const f = fixture(t), { desk, jobs, sockets } = f
+    const say = conversation(f, provider)
+    const progress = agent => say({ action: 'progress', agent })
+    assert.match(await progress('Claude'), /Claude/)
+    assert.match(await progress(''), /Claude/)
+    assert.match(await say({action:'inspect', field:'login', agent:'它'}), /Claude/)
+    assert.match(await say({action:'send', agent:'', text:'那它现在用的什么模型？'}), /Claude/)
+    assert.match(await say({action:'send', agent:'', text:'那它还在运行吗？'}), /Claude.*等待任务/)
+    assert.match(await say({action:'inspect', field:'quota', agent:'Codex'}), /Codex/)
+    assert.match(await progress(''), /Codex/)
+    assert.equal(desk.agent, 'kimi')
+    assert.equal(sockets.length, 1)
+    assert.equal(jobs.length, 0)
+    await say({action:'send', agent:'', text:'检查测试入口'})
+    assert.equal(desk.room(desk.cwd, 'kimi').s.phase, 'running')
+    assert.equal(desk.room(desk.cwd, 'codex').s.phase, 'idle')
+    assert.match(await progress('刚才那个'), /Kimi/)
+    assert.match(await progress('Claude'), /Claude/)
+    assert.match(await say({action:'cancel', agent:'', text:''}),/未执行/)
+    assert.equal(desk.room(desk.cwd, 'kimi').s.phase,'running')
+    await say({ action:'cancel', agent:'', text:'取消当前任务' })
+    assert.equal(desk.room(desk.cwd, 'kimi').s.phase, 'cancelled')
+  })
+
+  test(provider+' follows a named interruption even when a different member is selected', async t => {
+    const f = fixture(t), {desk, router} = f
+    const say = conversation(f, provider)
+    await say({action:'send', agent:'Claude', text:'找测试入口'})
+    assert.match(await say({action:'progress',agent:'它'}), /Claude.*执行中/)
+    await say({action:'switch',agent:'Codex'})
+    assert.match(await say({action:'progress',agent:'它'}), /Codex/)
+    await say({action:'queue',agent:'Claude',text:'优先看登录'})
+    router.notify('Kimi Code，本轮结束')
+    assert.match(await say({action:'progress', agent:''}), /Claude.*排队/)
+    assert.equal(desk.agent,'codex')
+    assert.equal(f.jobs.length,1)
+    await say({action:'cancel', agent:'Claude', text:'停止 Claude 当前任务'})
+  })
+
+  test(provider+' scopes references to the conversation, selection and team', async t => {
+    const f = fixture(t), { desk } = f
+    const say = conversation(f, provider)
+    const progress = (agent='') => say({action:'progress', agent})
+    await progress('Claude')
+    desk.select(desk.cwd, 'codex')
+    assert.match(await progress(), /Codex/)
+    await progress('Claude')
+    await desk.reset(desk.room(desk.cwd,'claude'))
+    assert.match(await progress(), /Codex/)
+    await progress('Claude')
+    await say({action:'inspect',field:'overview',agent:''})
+    assert.match(await progress(), /Codex/)
+    await progress('Claude')
+    const next = conversation(f, provider, 'new-call')
+    assert.match(await next({action:'progress', agent:''}), /Codex/)
+    const [front] = desk.updateTeam({action:'add',name:'前端',cli:'codex'})
+    desk.select(desk.cwd, 'kimi')
+    await next({action:'progress',agent:'前端'})
+    assert.match(await next({action:'progress',agent:''}), /前端/)
+    assert.match(await next({action:'progress',agent:'Codex'}), /多个会话/)
+    desk.updateTeam({action:'remove',agent:front.id})
+    assert.match(await next({action:'progress',agent:''}), /Kimi/)
+    assert.deepEqual(f.jobs, [])
+  })
+
+  test(provider+' does not turn conversational context into a coding task', async t => {
+    const f = fixture(t)
+    const say = conversation(f, provider)
+    for (const text of ['我在做一个网站，先记住这个名字就好。','记住，项目代号叫晨光。','还记得我刚才说的项目叫什么吗？','刚才那个项目叫什么？','你刚才说的第二个是什么？']) {
+      assert.match(await say({action:'send', agent:'Codex', text}), /未派单/)
+    }
+    assert.equal(f.jobs.length, 0)
+    await say({action:'send', agent:'Codex', text:'实现登录页的记住密码功能'})
+    assert.deepEqual(f.jobs.map(j=>j.text), ['实现登录页的记住密码功能'])
+    assert.match(await say({action:'queue', agent:'Codex', text:'记下项目的依赖并写入 README.md'}), /排队/)
+    assert.match(await say({action:'queue', agent:'Codex', text:'记住我的要求，把首页改成青色'}), /排队/)
+  })
+
+  test(provider+' creates teammates and targets follow-ups in one voice session',async t=>{
+    const f=fixture(t), {desk, jobs, events}=f
+    const say=conversation(f,provider)
     assert.match(await say({action:'create',text:'创建两个 Codex，一个叫前端负责首页，一个叫后端负责接口，再叫 Claude 负责审查'}),/已创建.*前端.*后端.*确认/)
     assert.match(await say({action:'create',text:'创建两个 Codex，一个叫前端负责首页，一个叫后端负责接口，再叫 Claude 负责审查，请现在就创建。'},false),/已创建/)
     assert.equal(desk.team.length,5)
@@ -213,7 +300,7 @@ for(const provider of ['minicpm','seeduplex']){
     await say({action:'send',agent:'前端',text:'不要联网'})
     assert.deepEqual(desk.room(desk.cwd,front.id).s.queue,['不要联网','不要联网'])
     assert.deepEqual(desk.room(desk.cwd,api.id).s.queue,[])
-    await say({action:'cancel',agent:'前端'})
+    await say({action:'cancel',agent:'前端',text:'取消前端的任务'})
     assert.equal(desk.room(desk.cwd,front.id).s.phase,'cancelled')
     assert.equal(desk.room(desk.cwd,api.id).s.phase,'idle')
     assert.equal(jobs.length,1)

@@ -1,5 +1,5 @@
-import { mentionsTeam } from './assignment.mjs'
-import { parseCommand, resolveAgent, resolveCLI, topics, inspection } from './commands.mjs'
+import { mentionsTeam, requestsReview } from './assignment.mjs'
+import { addresses, parseCommand, resolveAgent, resolveCLI, topics } from './commands.mjs'
 import { defaultTeam } from './teams.mjs'
 import { providers as builtin } from './providers.mjs'
 
@@ -13,8 +13,8 @@ export const tool = {
       action: { type: 'string', enum: actions, description:
         'create 创建一个或多个成员，可带分工。send 给一个成员派单或插话。assign 多人分工。progress 查询进度。cancel 停止任务。redirect 中断后按新要求继续。queue 本轮结束后再做。switch 切换成员。inspect 只读查询，必须填写 field。' },
       field: {type:'string',enum:topics,description:'inspect 专用。quota 余额，login 登录，model 模型，effort 推理强度，settings 打开设置，overview 全员进度，pending 待确认，running 正在跑，blocked 卡住或失败。'},
-      agent: { type: 'string', description: '用户说出的成员名字。同一 CLI 的不同人必须区分。创建、分工或未点名时填空字符串。' },
-      text: { type: 'string', description: 'create、assign 填完整原话，保留名称、任务和限制。单人任务填具体要求。查询、切换、取消时填空字符串。' },
+      agent: { type: 'string', description: '点名填成员名。接着问同一成员或未点名时填空字符串，不要补默认成员。' },
+      text: { type: 'string', description: '创建、分工、取消填完整原话。单人任务写清具体要求和相关限制，补全对话中的指代。其他情况留空。' },
       members: { type: 'array', description:'仅 create 可填。每个新成员各占一项，多开同一 CLI 时重复 cli。',
         items: { type:'object', required:['cli'], properties:{
           cli:{type:'string',description:'CLI 标识'},name:{type:'string',description:'新成员名称，没指定请留空'},
@@ -31,17 +31,17 @@ export const tool = {
 // MiniCPM selects tools by their operation names. Each voice action is an
 // actual function, with the same input validation and dispatcher as Doubao.
 const descriptions={
-  create:'创建或多开指定的编程助手。text 必须完整保留用户原话、CLI、数量、名字以及各自任务。',
-  assign:'向多位已有成员分派不同任务，text 是完整原话。',
-  send:'给单个成员下发任务或在执行时补充要求。',
-  progress:'查询指定成员的进度。',cancel:'按用户明确要求停止指定成员的任务。',
+  create:'仅在用户明确要求新增编程助手时创建。聊天、记住名字、纠正前文均不调用。text 填完整原话，保留 CLI、数量、名字及任务。',
+  assign:'仅在同时点名至少两位成员分工时生成待确认草稿，text 填完整原话。只有一位成员时用 send。',
+  send:'给一位成员派任务或插话，包括“给某人派个任务”。原样保留字母、数字、文件名和只读等限制。聊天、记住信息、追问和讨论方案不调用。',
+  progress:'查询一位成员的任务进度。追问同一位时 agent 留空。',cancel:'用户明确要取消任务时调用，text 填原话。打断播报不能取消任务。',
   redirect:'中断一个成员的任务并按新要求继续。',queue:'等本轮结束后再按新要求执行。',
   inspect:'查询登录、额度、模型、推理强度、所有任务或谁在等我。设置更改仅打开面板。',
   switch:'切换默认助手。'
 }
 export const realtimeTools=Object.entries(descriptions).map(([name,description])=>{
   const fields=name==='inspect'?['agent','field']:['create','assign'].includes(name)?['text']:
-    ['progress','cancel','switch'].includes(name)?['agent']:['agent','text']
+    ['progress','switch'].includes(name)?['agent']:['agent','text']
   const properties=Object.fromEntries(fields.map(k=>[k,tool.parameters.properties[k]]))
   return {type:'function',function:{name,description,parameters:{type:'object',required:fields,properties,additionalProperties:false}}}
 })
@@ -55,16 +55,18 @@ export function describeTeam({team=defaultTeam,providers=builtin}={}) {
 export function instructions(agent,context) {
   const selected=(context?.team||defaultTeam).find(m=>m.id===agent)
   return [
-    '你是小Q，CodeCue 的语音编程搭子。用简短自然的中文交流。',
+    '你是小Q，CodeCue 的语音编程搭子。默认直接用一两句中文接话。听到用户改口就更新刚才的理解，不复述整段背景。',
+    '沿用本次对话的主题、名字、选项和限制，以用户最新的纠正为准。“它”“刚才那个”“第二个”优先指刚聊的内容，不一定指助手。意思清楚就直接接着答，不要让用户重讲。只有多种解释都可能时，才简短问一句。',
+    '聊天、记住名字、纠正背景和讨论方案时不调用任何工具。只说“改个名字”也不代表创建新成员。只有明确让成员干活才派单。决定执行时把相关细节和限制补全给成员，他听不到你们的对话。',
     describeTeam(context),
-    '初始选中的是'+JSON.stringify(selected?.name||'面板中的助手')+'。用户找你讨论方案、问你看法时直接交流，不派单。',
+    '初始任务目标是'+JSON.stringify(selected?.name||'面板中的助手')+'。查询不会切换任务目标。后台通知不是用户发言，不要用它替换正在讨论的话题。',
     'Kimi Work 与 Kimi Code、豆包工作与豆包 CLI 是独立产品，不可混用。没有相应接口时说明暂未接入，不代用户改用同厂商其他工具。',
-    '用户点名时按原话填写 agent。相同 CLI 多开时用成员名区分，只说 CLI 而有多人时先询问。用户未点名时 agent 必须填空字符串。',
+    '中文发音“克劳德”对应 Claude Code，“科德克斯”对应 Codex CLI，“基米”对应 Kimi Code。agent 优先填名单内的名字。同一 CLI 有多人时用成员名区分。追问同一位的进度、额度或模型时 agent 留空。明确让刚才那位做事时填他的名字，新任务未点名时留空。',
     '用户说开、添加或创建助手时，只调用一次 create，text 填完整原话。可以一次创建多人并附带任务，未要求任务就不派单。新成员以回执中的名字为准，同一通话也可以直接点名。删除成员请用户到管理团队中操作。',
     '用户同时给多位现有成员分工时，只调用一次 assign，agent 填空字符串，text 填完整原话。禁止拆成多次 send。分工不清先询问。草稿生成后告知用户需要在面板确认，不能声称任务已经开始。',
     '询问账号、额度、模型、推理强度、哪些任务正在跑或谁在等待时只用 inspect，不要发给编程助手。请求修改模型或强度时用 inspect 的 settings 打开面板，不声称已修改。',
-    '用户插话补充时用 send。“别说了”只停播。“停一下”有歧义时先问是否取消任务。用户要求先别改文件时及时取消写入中的任务。',
-    '只根据工具实际回执报告状态，区分已受理、排队和完成。没有代码或测试证据就不要说已经验证。审批留在电脑上完成。'
+    '给一个成员派任务或补充要求都用 send。字母、数字、路径、口令要原样交给成员，没听清就只问缺的部分。“别说了”只停播。明确要求停止任务用 cancel，text 写用户原话。',
+    '先等工具回执，再照实说一句结果。“等待任务”表示该成员空闲。“已受理”和“排队”都还没完成。“本轮结束”只表示执行结束，不能猜测文件内容、测试通过或代码已修改。审批留在电脑上完成。'
   ].join('\n')
 }
 
@@ -107,8 +109,26 @@ function creation(args,team,providers) {
   return {action:'create',members,text,...(Object.keys(jobs).length?{jobs}:{}),...(constraint?{constraint}:{})}
 }
 
-export async function invoke(call, dispatch, {team=defaultTeam,providers=builtin}={}) {
+// Treat the tool name as a routing hint. A provider can put a question or
+// a correction in a write tool, even when the user explicitly declined work.
+const noWork='这是本次对话的上下文，未派单。请根据用户刚才说的内容直接回答，不需要创建成员或继续调用工具。'
+const pronoun=/^(?:它|他|她|这位|那位|刚才那[个位](?:助手|成员)?|刚才的助手|上一个|it)$/i
+
+// A provider sometimes maps “给某人派个任务” to assign. Only correct the
+// tool name for an explicit, singular order. Preserve the review step for
+// drafts, unnamed recipients, multiple addresses and uncertain handoffs.
+function singleOrder(text,parsed,team){
+  if(parsed?.action!=='send'||!parsed.agent||!parsed.text)return false
+  const [to,other]=addresses(text,team)
+  if(!to||other||to.agent!==parsed.agent)return false
+  if(!/(?:给|让|叫|请|交给)\s*$/.test(text.slice(0,to.index)))return false
+  if(!/^[，,：:\s]*(?:派|分配|下达?)(?:一?个|一项)?任务[，,。：:\s]/.test(text.slice(to.end)))return false
+  return !/(?:草稿|分工|分别|共同|大家|所有人|其他人|另一个|再让|再叫|待确认|先确认|确认后|(?:先别|不要)执行(?:[，,。！!\s]|$))/.test(text)
+}
+
+export async function invoke(call, dispatch, context={}) {
   try {
+    const {team=defaultTeam,providers=builtin,subject,field,heard}=context
     if (call.name !== tool.name && !actions.includes(call.name)) return '不支持此工具。'
     const args=typeof call.arguments==='string'?JSON.parse(call.arguments):call.arguments
     const action=call.name===tool.name?args.action:call.name
@@ -117,33 +137,43 @@ export async function invoke(call, dispatch, {team=defaultTeam,providers=builtin
         (action==='switch'&&!label.trim()) || (['send','assign','redirect','queue'].includes(action)&&!text.trim())) {
       return '未执行，请确认助手和具体要求。'
     }
+    const resolved=resolveAgent(label,team)
+    const reference=resolved.error&&pronoun.test(label.trim())
+    const spoken=heard&&parseCommand(heard,team,providers,{subject,field})
+    const agent=(reference?subject:resolved.agent)||spoken?.agent||''
+    const parsed=text.trim()&&parseCommand(text,team,providers,{subject:agent||subject,field})
+    if(parsed?.action==='chat'||spoken?.action==='chat')return noWork
+    if(parsed?.action==='silence'||spoken?.action==='silence')return '仅停止播报，任务不变。'
+    if(reference&&!subject)return '未执行。请确认你指的是哪位成员。'
+    if(resolved.error&&!reference)return '未执行。'+resolved.error
+    const query=[spoken,parsed].find(c=>c?.action==='progress'||c?.action==='inspect')
+    if(query){
+      if(query.agent&&agent&&agent!==query.agent)return '未执行，查询对象与指定成员不同。'
+      return await dispatch({...query,agent:query.agent||agent})
+    }
+    if(action==='inspect'){
+      if(!topics.includes(args.field))return '请明确要查登录、额度、模型、推理强度还是团队进度。'
+      return await dispatch({action:'inspect',field:args.field,agent})
+    }
+    if(spoken?.action==='clarify')return '未执行。'+spoken.text
+    if(action==='cancel'&&(spoken||parsed)?.action!=='cancel')
+      return '未执行。没有听到明确的取消任务指令，请确认。'
+    if(spoken&&['send','assign','redirect','queue'].includes(action)&&(mentionsTeam(heard,team)||requestsReview(heard)))
+      return await dispatch({action:'assign',agent:spoken.agent||agent,text:heard})
     let command
     if(action==='create'){
       command=creation({...args,text},team,providers)
       if(command.error)return '未执行。'+command.error
+    }else if(action==='assign'&&singleOrder(text,parsed,team)&&(!agent||agent===parsed.agent)){
+      command=parsed
+    }else if(action==='assign'||(['send','redirect','queue'].includes(action)&&mentionsTeam(text,team))){
+      command={action:'assign',agent:'',text}
     }else{
-      const {agent,error}=resolveAgent(label,team)
-      if(error)return '未执行。'+error
-      const local=text&&inspection(text,team)
-      if(local?.action==='clarify')return '未执行。'+local.text
-      if(local?.agent&&agent&&agent!==local.agent)return '未执行，查询对象与指定成员不同。'
-      if(action==='inspect'||local?.action==='inspect'){
-        const field=local?.field||args.field
-        if(!topics.includes(field))return '请明确要查登录、额度、模型、推理强度还是团队进度。'
-        return await dispatch({action:'inspect',field,agent:local?.agent||agent})
-      }
-      const parsed=['send','assign','redirect','queue'].includes(action)&&parseCommand(text,team,providers)
-      if(parsed?.action==='progress'){
-        if(agent&&parsed.agent&&agent!==parsed.agent)return '未执行，查询对象与指定成员不同。'
-        return await dispatch({action:'progress',agent:parsed.agent||agent})
-      }
       if(parsed?.action==='clarify')return '未执行。'+parsed.text
-      if(parsed?.action==='create')command=parsed
-      else if(action==='assign'||(action==='send'&&mentionsTeam(text,team)))command={action:'assign',agent:'',text}
-      else if(action==='send'&&parsed.agent){
-        if(agent&&agent!==parsed.agent)return '未执行，任务中的成员与指定成员不同，请确认要发给谁。'
-        command=parsed
-      }else command={action,agent,text:text.trim()}
+      if([parsed,spoken].some(c=>c?.agent&&agent&&c.agent!==agent))
+        return '未执行，任务中的成员与指定成员不同，请确认要发给谁。'
+      if(action==='send'&&parsed&&(parsed.agent||parsed.action!=='send'))command={...parsed,agent:parsed.agent||agent}
+      else command={action,agent:agent||parsed?.agent||'',text:text.trim()}
     }
     const result = await dispatch(command)
     return typeof result === 'string' ? result :

@@ -11,6 +11,8 @@ node --check Web/app.js
 node --check Web/controls.js
 node --check Web/picker.js
 node scripts/board.mjs "$app/Resources/Workspace.html"
+xcrun swift -module-cache-path "$PWD/.build/modules" scripts/voice-models.swift
+rsync -a --delete .build/VoiceModels/ "$app/Resources/VoiceModels/"
 # The service must be able to boot before a user grants access to a project.
 # Keep only app-owned code here, never the user's projects or CLI credentials.
 runtime="$app/Resources/Runtime"

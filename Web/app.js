@@ -10,7 +10,7 @@ const busy=r=>['opening','running','permission','waiting','cancelling'].includes
 const mic=$('#voice'), input=$('#input'), modal=$('#modal'), pop=$('#popover'), board=$('#board')
 const send=(type,extra={})=>window.webkit.messageHandlers.codecue.postMessage({type,...extra})
 const cmd=(op,extra={})=>send('board',{op,cwd:S.cwd,group:S.group,...extra})
-const identity=r=>({agent:r.agent,task:r.task})
+const identity=r=>({agent:r.agent,task:r.task,...(r.key&&{key:r.key})})
 const active=(op,r,extra={})=>cmd(op,{...identity(r),...extra})
 let wantPlan=false, teamIntent, S,audio={},lanes=[],groups=[],mode='parallel',focus='',single='',method='',dialog='',draft,toastTimer
 let submission
@@ -195,7 +195,7 @@ function renderComposer(){
   $('#send').disabled=!input.value.trim()||!S.ready||S.preparing||!!(single&&saving(r))
   $('#speak').classList.toggle('off',!S.autoSpeak)
   $('#speak').title=S.autoSpeak?'关闭自动播报':'开启自动播报'
-  $('#foot').innerHTML=I('sandbox',13)+(S.preparing?'正在准备独立工作区…':!S.cwd?'选择项目后开始':!r?'先添加 Agent 或用语音创建团队':(S.group?'独立工作区 · 改动需确认后应用':'原项目 · 直接写入')+'　'+(single?'当前目标':'未点名时发给')+' '+esc(nameOf(a))+(single?targetQuota(r):''))
+  $('#foot').innerHTML=I('sandbox',13)+(S.preparing?'正在准备独立工作区…':!S.cwd?'选择项目后开始':!r?'先添加 Agent 或用语音创建团队':(S.group?'独立工作区 · 改动需确认后应用':'原项目 · 直接写入')+'　'+(single?'当前目标':'新任务默认发给')+' '+esc(nameOf(a))+(single?targetQuota(r):''))
 }
 function updateAudio(){
   if(!S)return
@@ -211,7 +211,12 @@ function updateAudio(){
     $('#meter').setAttribute('aria-valuenow',String(level))
     $('#meter span').style.width=level+'%'
     const quiet=audio.quietSeconds>=6&&!audio.speaking
-    $('#micState').textContent=audio.speaking?'正在播放':quiet?'没检测到声音，请检查麦克风输入':level>18?'已检测到声音':'正在收听'
+    const learning=audio.speakerFocus==='learning', focused=audio.speakerFocus==='ready'
+    $('#resetSpeaker').hidden=!focused
+    $('#micState').textContent=quiet?'没检测到声音，请检查麦克风输入'
+      :learning?'请先说一句完整的话，方便识别你的声音'
+      :focused?(audio.speaking?'正在播放 · 可直接插话':'优先听你')
+      :audio.speaking?'正在播放':level>18?'已检测到声音':'正在收听'
     $('#micState').classList.toggle('warn',quiet)
     const received=$('#received'), seconds=audio.confirmedSeconds||0
     const delayed=audio.inputSeconds-seconds>=7
@@ -449,7 +454,7 @@ function submit(){
   const draftId=Date.now().toString(36)
   submission={draftId,text,target:single,method}
   if(!r)cmd('plan',{text,draftId})
-  else if(single)active('message',r,{text,draftId,action:busy(r)?chooseMethod(r):'send'})
+  else if(single)active('message',r,{text,draftId,whileBusy:busy(r),action:busy(r)?chooseMethod(r):'send'})
   else active('message',r,{text,draftId})
   input.value='';single='';method='';resize()
 }
@@ -564,7 +569,7 @@ function help(){
     <h3>管理团队</h3><p>点击「添加成员」或开麦说「${createExample}」。每位成员都有独立会话。可以为同一个 CLI 起不同名字，插话时只说目标成员的名字。</p>
     <h3>账号与设置</h3><p>右上角查看登录状态与额度。点成员或发送键旁的模型按钮，拖动滑杆调节推理强度。点档位查看可选值，点模型名切换模型。左上角闪电打开更多设置，右上角箭头还原初始设置。按 Esc 返回。</p>
     <h3>一句话分工</h3><p>${esc(example(S.team))}　核对拆分结果后，点「确认分派」。独立副本不含依赖目录、密钥文件或完整 Git 历史。</p>
-    <h3>单独插话</h3><p>点某一栏的「插话」后打字或开麦，也可以直接说「Codex，再检查异常分支」。未点名的语音发给底部显示的目标。插话方式菜单用于文字，语音可以说「Claude，改为只读分析」来请求中断后继续。</p>
+    <h3>单独插话</h3><p>点一栏的「插话」，或直接说「Codex，再检查异常分支」。用 MiniCPM 或豆包问完「Claude 进度怎么样」，可以接着问「那它用的什么模型」。查询不改变底部的任务目标。要中断后继续，可以说「Claude，改为只读分析」。</p>
     <h3>共享画面</h3><p>点「共享画面」选择窗口或屏幕。MiniCPM 每秒收到一张画面，你可以边操作边提问。停止共享会同时结束语音。</p>
     <h3>进度与中断</h3><p>说「Claude 查进度」听取状态。「别说了」只会停播。「取消 Codex 任务」会中断该栏，已执行的操作会保留。</p>
     </div>${[['选择项目','⌘ O'],['新建任务','⌘ N'],['搜索任务','⌘ K'],['开关语音','⇧ ⌘ M'],['偏好设置','⌘ ,'],['换行','⇧ ↵']].map(([k,v])=>`<div class="pair">${k}<kbd>${v}</kbd></div>`).join('')}`)
@@ -616,6 +621,7 @@ document.addEventListener('click',e=>{
     case 'prefs':return send('settings')
     case 'dismiss':return send('dismissError')
     case 'voice':return send('mic')
+    case 'resetSpeaker':return send('resetSpeaker')
     case 'share':return requestShare()
     case 'pickShare':modal.close();return send('startShare')
     case 'mute':return send('silence')

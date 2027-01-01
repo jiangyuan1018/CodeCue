@@ -17,7 +17,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:picker": "bash scripts/test-picker.sh",
     "test:picker-speed": "bash scripts/test-picker.sh --latency",
-    "test:mic": "mkdir -p .build/modules && xcrun swiftc -module-cache-path .build/modules -swift-version 5 Sources/Voice.swift tests/MicFramesTests.swift -o .build/MicFramesTests && .build/MicFramesTests",
+    "test:mic": "bash scripts/test-mic.sh",
     "test:settings": "mkdir -p .build/modules && xcrun swiftc -module-cache-path .build/modules -swift-version 5 Sources/VoiceMode.swift tests/VoiceModeTests.swift -o .build/VoiceModeTests && .build/VoiceModeTests",
     "start": "bash scripts/start.sh"
   },

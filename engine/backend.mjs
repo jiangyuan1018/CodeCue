@@ -16,31 +16,39 @@ function executable(path, name) {
 }
 
 // Keep distinct option IDs even when several choices share one permission kind.
-function permissionHandler(onPermission) {
+function permissionHandler(onPermission, edits) {
   return async ({raw}, {signal}) => {
     const tool = raw.toolCall ?? {};
+    // Codex ACP sends the diff on tool_call and only references that tool
+    // on requestPermission. Never use a diff from another turn or tool.
+    const content = tool.content?.length ? tool.content : edits.get(tool.toolCallId) ?? [];
     const options = raw.options
       .filter(o => !['allow_always', 'reject_always'].includes(o.kind))
       .map(o => ({id: o.optionId, label: o.name || o.optionId}));
     const detail = [
-      ...((tool.content ?? []).map(c => c.type === 'diff'
+      ...(content.map(c => c.type === 'diff'
         ? `${c.path}\n修改前\n${c.oldText ?? ''}\n修改后\n${c.newText}`
         : c.content?.text)),
       tool.rawInput && JSON.stringify(tool.rawInput, null, 2)
-    ].filter(Boolean).join('\n');
+    ].filter(Boolean).join('\n') || (tool.locations ?? []).map(l => l.path).filter(Boolean).join('\n');
     const optionId = await onPermission?.({title: tool.title || '请求确认', detail, options}, signal);
     return !signal.aborted && options.some(o => o.id === optionId)
       ? {outcome: 'selected', optionId} : {outcome: 'cancel'};
   };
 }
 
-async function consume(events, {onText, onTool}) {
+async function consume(events, {onText, onTool}, edits) {
   const tools = new Map();
   for await (const e of events) {
     if (e.type === 'text_delta' && e.stream !== 'thought' && e.tag !== 'agent_thought_chunk') {
       onText?.(e.text);
     } else if (e.type === 'tool_call') {
       const id = e.toolCallId ?? randomUUID();
+      if (e.toolCallId) {
+        const diffs = e.content?.filter(c => c.type === 'diff');
+        if (['completed','failed','cancelled'].includes(e.status)) edits.delete(id);
+        else if (diffs?.length) edits.set(id, diffs);
+      }
       const last = tools.get(id);
       const tool = {
         id, title: e.title || last?.title || e.text || '工具',
@@ -100,13 +108,14 @@ function session(runtime, handle, steer, hint) {
     run(text, listeners = {}) {
       if (closed) throw new Error('会话已关闭');
       if (active) throw new Error('上一轮还未结束');
+      const edits = new Map();
       const turn = runtime.startTurn({
         handle, text, mode: 'prompt', requestId: randomUUID(),
         timeoutMs: 0, // Limit setup time, not the duration of the coding task.
-        onPermissionRequest: permissionHandler(listeners.onPermission)
+        onPermissionRequest: permissionHandler(listeners.onPermission, edits)
       });
       active = turn;
-      const result = Promise.all([turn.result, consume(turn.events, listeners)])
+      const result = Promise.all([turn.result, consume(turn.events, listeners, edits)])
         .then(([outcome]) => finish(outcome))
         .catch(error => ({status: 'failed', error: error.message}))
         .then(end => end.status === 'failed' ? {...end, error: hint(end.error) || end.error} : end)

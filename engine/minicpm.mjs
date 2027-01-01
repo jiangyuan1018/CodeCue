@@ -89,7 +89,8 @@ export class MiniCPM {
       return this.status('error', '无法连接 MiniCPM，请检查密钥格式。')
     }
     const s = this.current = {
-      ws, ready: false, video: mode === 'omni', calls: new Set(), text: '', unit: 0, confirmed: 0,
+      ws, ready: false, video: mode === 'omni', calls: new Set(), preparing: new Map(),
+      text: '', unit: 0, confirmed: 0, interruption: 0, boundary: 0,
       pending: new Set(), inputIds: new Map(), offset: 0, samples: Buffer.alloc(16000 * 4),
       send(message) {
         if (ws.readyState !== WebSocket.OPEN) return false
@@ -160,8 +161,11 @@ export class MiniCPM {
 
   interrupt() {
     const s = this.current
+    if (!s) return
+    s.interruption++
+    s.boundary = s.unit
     // FC duplex listens continuously. There is no response.cancel on this wire.
-    if (s?.speaking) {
+    if (s.speaking) {
       s.cut = true
       s.text = ''
     }
@@ -208,6 +212,11 @@ export class MiniCPM {
           s.text = ''
         }
         break
+      case 'response.tool_call.begin':
+        if (e.tool_call_id && !s.calls.has(e.tool_call_id) && !s.preparing.has(e.tool_call_id)) {
+          s.preparing.set(e.tool_call_id, { interruption: s.interruption, unit: e.unit_index })
+        }
+        break
       case 'response.tool_call.done':
         void this.call(s, e)
         break
@@ -218,9 +227,17 @@ export class MiniCPM {
     const id = e.tool_call_id
     if (!id || s.calls.has(id)) return
     s.calls.add(id)
+    const began = s.preparing.get(id)
+    s.preparing.delete(id)
     // The server has already supplied an error result. Never replay raw text.
     if (e.error) return this.emit({type:'error',text:'MiniCPM 没有成功调用工具，本次指令未执行。请重说或用文字发送。'})
-    const content = await invoke(e.call ?? {}, this.dispatch, this.context())
+    // A tool streams across audio units. A late completion must not attach
+    // the old request to the member selected for a newer utterance.
+    const input = s.inputIds.get(began?.unit ?? e.unit_index)
+    const superseded = (began && began.interruption !== s.interruption) ||
+      (input && Number(input.replace(/^unit_/, '')) <= s.boundary)
+    const content = superseded ? '这句已被打断，未执行。请听完用户的新要求。' :
+      await invoke(e.call ?? {}, this.dispatch, this.context())
     if (this.current !== s) return
     if (/^(?:未执行|未确认|不支持此工具)/.test(content)) this.emit({ type: 'error', text: content })
     s.send({ type: 'input.tool_result', tool_call_id: id, content })

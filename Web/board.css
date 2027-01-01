@@ -74,6 +74,8 @@ dialog.wide{width:min(820px,94vw)}.diff span{padding:0 12px}.dialogbody .cap{ove
 details{font-size:12px;line-height:1.7;color:#686d66;margin-top:9px}summary{cursor:pointer}
 @container(max-width:280px){.actions{padding:0 6px}.actions button:not(.icon){padding:6px 4px}.actions .icon{width:24px}}
 #voiceState{display:flex;align-items:center;gap:9px;padding:1px 1px 10px;color:#555b53;font-size:12px}
+#resetSpeaker{font:inherit;color:#656c63;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#c7cbc3}
+#resetSpeaker:hover{color:#20231f;text-decoration-color:currentColor}
 #meter{width:64px;height:6px;border-radius:5px;overflow:hidden;background:#e8ebe5}
 #meter span{display:block;height:100%;background:#218555;transition:width .08s linear}
 #received{margin-left:auto;color:#697067;font-variant-numeric:tabular-nums}

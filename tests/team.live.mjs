@@ -46,7 +46,7 @@ try{
    if(s.phase==='running'&&!actions.has(a)){
     actions.add(a)
     steered[a]=s.steer
-    send({type:'board',op:'message',action:'send',text:'补充短语为 '+updates[i]+'，请在回复中同时写出文件中的原始字符串和这段短语。',cwd,group,task:s.task,agent:a})
+    send({type:'board',op:'message',action:'send',text:'补充短语为 '+updates[i]+'，请在回复中同时写出文件中的原始字符串和这段短语。',cwd,group,key:s.key,task:s.task,whileBusy:true,agent:a})
    }
    if(s.phase==='failed')throw Error(a+' '+s.messages.at(-1).text)
    if(agents.every(k=>states[k]?.phase==='done'&&states[k].messages.some(m=>m.role==='agent'&&m.text.includes(updates[agents.indexOf(k)]))))break
@@ -59,9 +59,11 @@ try{
   console.log(a,states[a].phase,'同轮支持',steered[a],'工具',tools.has(a),'原标记',output.includes(markers[i]),'独立插话',output.includes(updates[i]))
   assert.equal(states[a].phase,'done')
   assert.ok(tools.has(a)&&output.includes(markers[i])&&output.includes(updates[i]),a+' 缺少工具、原标记或插话结果')
-  assert.ok(updates.every((v,j)=>i===j||!output.includes(v)),'串线')
+  assert.ok(updates.every((v,j)=>i===j||(!output.includes(v)&&!output.includes(markers[j]))),'串线')
  }
- assert.equal((await readFile(join(cwd,'alpha.txt'),'utf8')).trim(),markers[0])
+ for(const dir of [cwd,...agents.map(a=>states[a].dir)]){
+  for(const [i,f] of ['alpha','beta','gamma'].entries())assert.equal(await readFile(join(dir,f+'.txt'),'utf8'),markers[i]+'\n')
+ }
  console.log('真实三路分派、工具事件与定向追加均通过')
 }finally{
  clearTimeout(timeout)

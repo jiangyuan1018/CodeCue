@@ -77,6 +77,8 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published var speaking = false
     @Published var partial = ""
     @Published var level = 0.0
+    enum Focus: String { case off, learning, ready }
+    @Published private(set) var focus = Focus.off
     private(set) var frames = 0
     private(set) var lastSignalFrame = 0
     @Published var error = ""
@@ -100,7 +102,9 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var watchdog: Timer?
     private var session = 0, roundID = 0, retries = 0
     private var lastFrame = 0.0, lastLoud = 0.0, lastChange = 0.0, began = 0.0
-    private var cloud = false, hearing = false, loudCount = 0
+    private var gate: SpeechGate?
+    private var cloud: Bool { gate != nil }
+    private var hearing = false, loudCount = 0
     private var floor = 0.002
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -109,16 +113,24 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
-    func start(cloud: Bool) {
+    func start(cloud: Bool, focus: Bool = true) {
         stop()
-        self.cloud = cloud
         error = ""
         let id = session
         Task { [weak self] in
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)
             guard let self, self.session == id else { return }
             guard allowed else { return self.fail("请在「系统设置 → 隐私与安全性 → 麦克风」允许 CodeCue。") }
-            if !cloud {
+            if cloud {
+                do {
+                    let models = (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("VoiceModels")
+                    try await self.prepareCloudInput(models: models, focus: focus)
+                } catch {
+                    guard self.session == id else { return }
+                    return self.fail("本地语音过滤模型加载失败，请重新构建或安装 CodeCue。")
+                }
+                guard self.session == id else { return }
+            } else {
                 let auth = await withCheckedContinuation { continuation in
                     SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
                 }
@@ -134,6 +146,27 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 self.recognizer = recognizer
             }
             self.connect(id)
+        }
+    }
+
+    func prepareCloudInput(models: URL, focus: Bool) async throws {
+        let id = session
+        let input = try await Task.detached(priority: .userInitiated) {
+            try SpeechGate(models: models, focus: focus)
+        }.value
+        guard id == session else { return }
+        gate = input
+        self.focus = focus ? .learning : .off
+    }
+
+    func resetSpeaker() {
+        guard let gate, focus == .ready else { return }
+        Task {
+            guard self.gate === gate else { return }
+            do { try await prepareCloudInput(models: gate.directory, focus: true) }
+            catch {
+                if self.gate === gate { self.error = "重新识别失败，请结束语音后再开麦。" }
+            }
         }
     }
 
@@ -177,6 +210,8 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     func stop() {
         session += 1
+        gate = nil
+        focus = .off
         watchdog?.invalidate()
         watchdog = nil
         silence()
@@ -191,6 +226,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         listening = false
         frames = 0
         lastSignalFrame = 0
+        lastLoud = 0
         level = 0
     }
 
@@ -200,8 +236,29 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         onFailure()
     }
 
-    private func receive(_ packet: Data) {
+    func receive(_ packet: Data) {
+        guard packet.count == 640 else { return }
         lastFrame = now
+        if let gate {
+            gate.submit(packet) { [weak self, weak gate] result in
+                guard let self, let gate, self.gate === gate else { return }
+                guard case .success(let decision) = result else {
+                    return self.fail("本地语音过滤已中断，请重新开麦。")
+                }
+                self.meter(decision.rms)
+                if decision.enrolled && self.focus == .learning { self.focus = .ready }
+                self.hearing = decision.hearing
+                if decision.hearing { self.lastLoud = self.now }
+                if decision.start {
+                    self.silence()
+                    self.onStart()
+                }
+                self.onAudio(decision.packet.base64EncodedString())
+            }
+            return
+        }
+
+        // System dictation has its own Apple recognition and endpointing path.
         guard let pcm = AVAudioPCMBuffer(pcmFormat: MicFrames.format, frameCapacity: 320),
               let samples = pcm.int16ChannelData?[0] else { return }
         pcm.frameLength = 320
@@ -212,9 +269,7 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             power += x * x
         }
         let rms = sqrt(power / 320)
-        frames += 1
-        if rms > 0.001 { lastSignalFrame = frames }
-        level = min(1, max(rms * 9, level * 0.85))
+        meter(rms)
         floor += (rms - floor) * (rms < floor ? 0.08 : 0.002)
         let loud = rms > max(speaking ? 0.015 : 0.005, min(0.045, floor * 2.6))
         loudCount = loud ? loudCount + 1 : 0
@@ -224,12 +279,13 @@ final class Voice: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             silence()
             onStart()
         }
-        if cloud {
-            if lastFrame - lastLoud > 0.55 { hearing = false }
-            onAudio(packet.base64EncodedString())
-        } else {
-            request?.append(pcm)
-        }
+        request?.append(pcm)
+    }
+
+    private func meter(_ rms: Double) {
+        frames += 1
+        if rms > 0.001 { lastSignalFrame = frames }
+        level = min(1, max(rms * 9, level * 0.85))
     }
 
     // Rolling recognition requests keep the same input tap alive. All request

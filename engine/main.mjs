@@ -20,6 +20,7 @@ const desk=new Desk({backend,stateDir,emit,accounts,notify:content=>cloud.notify
 const board=new Board(desk,paths)
 const cloud=new VoiceRouter({desk,emit})
 let localTarget
+let dictation={}
 
 function message(m){
   switch(m.type){
@@ -33,22 +34,26 @@ function message(m){
       return
     case 'command': return desk.local(m.text)
     case 'action': return desk.dispatch(m)
+    case 'dictationStart':
+      localTarget=null
+      dictation={}
+      return
     case 'speechStart':
       if(m.voiceId)return cloud.handle(m)
       localTarget=desk.snapshot();return
     case 'dictation': {
       const target=localTarget??desk.snapshot()
       localTarget=null
-      return desk.local(m.text,target)
+      return desk.local(m.text,target,dictation)
     }
     case 'reply':return desk.answer(desk.room(m.cwd,m.agent),m.id,m.option)
     case 'reset':return desk.reset(desk.room(desk.cwd,desk.agent))
     case 'unqueue':{
       const r=desk.room(desk.cwd,desk.agent)
-      if(m.task===r.s.task){r.s.queue.splice(m.index,1);desk.show(r)}
+      if(m.task===r.s.task){r.s.queue.splice(m.index,1);desk.show(r);desk.save()}
       return
     }
-    case 'cloudStart': localTarget=null;return cloud.handle(m)
+    case 'cloudStart': localTarget=null;dictation={};return cloud.handle(m)
     case 'audio':
     case 'videoFrame':
     case 'silence':

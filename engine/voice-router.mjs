@@ -1,8 +1,10 @@
 import { Duplex } from './duplex.mjs'
 import { MiniCPM } from './minicpm.mjs'
 import { describeTeam } from './voice-tools.mjs'
+import { memberQuestion, nextReference } from './commands.mjs'
 
 const providers = new Map([['seeduplex', Duplex], ['minicpm', MiniCPM]])
+const changesWork = new Set(['send','queue','redirect','cancel','create','assign'])
 
 // Each microphone session gets a separate provider instance and a Swift-issued ID.
 // Closing one never calls Desk.stop or changes the CLI conversation.
@@ -24,7 +26,15 @@ export class VoiceRouter {
     // Reuse the receipt until the next utterance, including for unnamed agents.
     active.receipts = new Map()
     const { desk } = this
-    const context = () => active.local ?? active.target ?? desk.snapshot()
+    // The subject of a question can differ from the selected work recipient.
+    // Keep a member ID and the last question type, never CLI output.
+    const context = () => {
+      const target = active.local ?? active.target ?? desk.snapshot()
+      const subject = active.subject
+      if (subject && subject.revision === desk.focusRevision && target.team.some(m => m.id === subject.agent))
+        return { ...target, subject: subject.agent, field: subject.field }
+      return target
+    }
     active.roster = describeTeam(context())
     active.client = new Provider({
       connect: this.connect, context,
@@ -40,12 +50,18 @@ export class VoiceRouter {
       dispatch: cmd => {
         if (this.current !== active) return '语音会话已结束。'
         const target = context()
-        const key = JSON.stringify([target.cwd, cmd.action, cmd.field, cmd.agent || '', cmd.members, cmd.jobs, cmd.constraint,
+        if (memberQuestion(cmd) && !cmd.agent) cmd = { ...cmd, agent: target.subject || target.agent }
+        const key = JSON.stringify([target.cwd, target.group, cmd.action, cmd.field, cmd.agent || '', cmd.members, cmd.jobs, cmd.constraint,
           cmd.action === 'create' ? '' : cmd.text])
-        const prior = active.receipts.get(key)
-        if (prior && Date.now() - prior.at < 20000) return prior.result
+        if (active.receipts.has(key)) return active.receipts.get(key)
+        if (!desk.currentTarget(target)) return '未执行。目标已经变更，请重新指定。'
+        const writes = changesWork.has(cmd.action)
+        if (writes && active.submitted) return '未执行额外指令。同一句已经处理过一次，请先核对面板。'
         const result = desk.dispatch(cmd, target, true)
-        if (cmd.action !== 'progress') active.receipts.set(key, { result, at: Date.now() })
+        // Remember invocation order, not the order asynchronous quota checks finish.
+        active.subject = nextReference(cmd, target, desk.focusRevision)
+        if (writes) active.submitted = true
+        if (cmd.action !== 'progress') active.receipts.set(key, result)
         // A later call in the same conversation may already name a new member.
         if (cmd.action === 'create') active.local = active.target = null
         return result
@@ -61,6 +77,7 @@ export class VoiceRouter {
     switch (m.type) {
       case 'speechStart':
         s.receipts.clear()
+        s.submitted = false
         s.local = this.desk.snapshot()
         return s.client.interrupt()
       case 'audio': return s.client.audio(m.data)

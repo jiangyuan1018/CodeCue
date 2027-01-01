@@ -5,6 +5,7 @@ struct Preferences: View {
     @State private var drafts: [VoiceMode: String] = [:]
     @State private var message = ""
     @State private var stored = false
+    @AppStorage("speakerFocus") private var speakerFocus = true
 
     private var account: VoiceKey { VoiceKey(mode: m.mode) }
 
@@ -93,6 +94,15 @@ struct Preferences: View {
                     }
                 }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Color.quiet) }
+                HStack(spacing: 12) {
+                    Toggle("优先听我", isOn: $speakerFocus)
+                        .toggleStyle(.switch).controlSize(.small).fixedSize()
+                    Text(speakerFocus
+                         ? "开麦后先说一句完整的话。声音特征仅在本机保留到挂断。"
+                         : "允许多人直接插话，仍会过滤敲击等杂音。")
+                        .foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                    if m.voice.listening { Text("下次开麦生效").foregroundStyle(Color.quiet).fixedSize() }
+                }.font(.system(size: 12))
             }
         }
     }

@@ -1,14 +1,14 @@
 import {randomUUID} from 'node:crypto'
 import {existsSync, mkdirSync, readFileSync, writeFileSync, renameSync} from 'node:fs'
 import {join} from 'node:path'
-import {parseCommand,speakable} from './commands.mjs'
+import {parseCommand,speakable,nextReference} from './commands.mjs'
 import {Teams,memberFields,memberFromState} from './teams.mjs'
 import {providers} from './providers.mjs'
 import {verifySettings} from './session-options.mjs'
 import {inspect} from './inspections.mjs'
 import {connectRoom,summary} from './controls.mjs'
 import {directory} from './paths.mjs'
-import {parseAssignment,mentionsTeam} from './assignment.mjs'
+import {parseAssignment,mentionsTeam,requestsReview} from './assignment.mjs'
 
 const labelOf=s=>s.name.replace(/ CLI$/,'')
 const busy = new Set(['opening','running','cancelling','permission','waiting'])
@@ -27,6 +27,7 @@ export class Desk {
   cwd=''
   group=''
   agent=''
+  focusRevision=0
   pending=[]
   closing=false
   constructor({backend,stateDir,emit,accounts,notify=()=>false,onTeamChanged=()=>{}}){
@@ -62,7 +63,12 @@ export class Desk {
     if(!this.file) return
     const data=[...this.rooms.values()].map(({s})=>{
       const {agent,cwd,key,phase,session,task,group,dir,source,jobTitle,title,constraint,created,started,ended}=s
-      return {agent,...memberFields(s),settings:s.settings,choiceLabel:s.choiceLabel,initial:s.initial,lastUsed:s.lastUsed,unconfirmed:s.unconfirmed,order:s.order,cwd,key,phase,session,task,group,dir,source,jobTitle,title,constraint,created,started,ended,messages:s.messages.slice(-40).map(m=>({...m,text:m.text.slice(-12000)}))}
+      // A crash can leave a queue behind. Save the text as history only,
+      // never as instructions to run on the next launch.
+      const history=s.messages.slice(-40)
+      if(s.queue.length)history.push({...record('notice','上次退出前仍在排队，未自动重发\n'+s.queue.join('\n')),task})
+      const messages=history.map(m=>({...m,text:m.text.slice(-12000)}))
+      return {agent,...memberFields(s),settings:s.settings,choiceLabel:s.choiceLabel,initial:s.initial,lastUsed:s.lastUsed,unconfirmed:s.unconfirmed,order:s.order,cwd,key,phase,session,task,group,dir,source,jobTitle,title,constraint,created,started,ended,messages}
     })
     try{
       writeFileSync(this.file+'.tmp',JSON.stringify(data.concat(this.unavailableHistory)),{mode:0o600})
@@ -135,6 +141,7 @@ export class Desk {
     this.cwd=path
     this.group=group
     this.agent=selected
+    this.focusRevision++
     this.emit({type:'focus',cwd:path,agent:selected,group,...this.teams.forProject(path)})
     for(const {id} of members)this.show(this.room(path,id,group))
     if(group&&switched)for(const {id} of this.team){
@@ -159,27 +166,32 @@ export class Desk {
     for(const {id} of team){
       const r=this.rooms.get(idOf(cwd,id,group))
       turns[id]=r?.s.task||''
-      running[id]=!!r?.job
+      running[id]=!!(r?.job||r?.waiting)
     }
-    return {cwd,agent,group,turns,running,team,providers:providers.filter(p=>!this.paths||this.paths[p.id])}
+    return {cwd,agent,group,revision:this.focusRevision,turns,running,team,providers:providers.filter(p=>!this.paths||this.paths[p.id])}
   }
   status(r,remote=false){
     const {s}=r
     const label=labelOf(s)+'，'+readable[s.phase]
+    if(remote&&s.phase==='idle')return label+'。成员已找到，当前空闲，还没有收到任务。'
     const last=s.messages.findLast(m=>m.role==='agent' && m.task===s.task)
     if(!remote && s.phase==='done' && last) return label+'。'+speakable(last.text)
     const step=r.lastKind ? '。最近的操作是'+r.lastKind : ''
     return label+step+(s.queue.length?'。还有 '+s.queue.length+' 条排队':'')
   }
-  propose(text,target=this.snapshot(),force=false,team=target.team){
+  currentTarget(target){
+    return target.cwd===this.cwd&&target.group===this.group&&target.revision===this.focusRevision
+  }
+  propose(text,target=this.snapshot(),force=false,team=target.team,cmd=parseCommand(text,team,target.providers)){
     if(!target.cwd)throw Error('请先选择项目文件夹')
-    if(target.cwd!==this.cwd||target.group!==this.group)return '目标任务已改变，请重新发出指令。'
-    const cmd=parseCommand(text,team,target.providers)
+    if(!this.currentTarget(target))return '目标任务已经变更，请重新发出指令。'
+    if(cmd.action==='chat')return '没有派发任务。'
+    if(cmd.action==='silence')return force?'未派发任务。':null
     if(cmd.action==='inspect'||(force&&cmd.action==='progress'))return this.dispatch(cmd,target)
     if(cmd.action==='create'||cmd.action==='clarify')return this.dispatch(cmd,target,true)
     const plan=parseAssignment(text,team)
     const ambiguous=!plan&&(mentionsTeam(text,team)||(force&&!cmd.agent&&!team.some(m=>m.id===target.agent)))
-    if(!plan&&!force&&!ambiguous)return null
+    if(!plan&&!force&&!ambiguous&&!requestsReview(text))return null
     if(!this.team.length)throw Error('请先添加 Agent 或说「创建一个 Codex」。')
     const jobs=ambiguous?{}:{[cmd.agent||target.agent]:cmd.text||text}
     this.draft(plan||{source:text,jobs,constraint:'',ambiguous})
@@ -208,20 +220,27 @@ export class Desk {
     }
     return '已创建 '+labels+'，可以直接点名分配任务。'
   }
-  local(text,target=this.snapshot()){
-    const proposed=this.propose(text,target)
+  local(text,target=this.snapshot(),dialogue=this){
+    const ref=dialogue.reference?.revision===target.revision?dialogue.reference:null
+    const cmd=parseCommand(text,target.team,target.providers,{subject:ref?.agent,field:ref?.field})
+    const proposed=this.propose(text,target,false,target.team,cmd)
     if(proposed){
+      if(cmd.action==='chat'&&this.currentTarget(target))
+        this.emit({type:'panel',payload:{kind:'answer',id:randomUUID(),cwd:target.cwd,group:target.group,text:proposed}})
+      if(this.currentTarget(target)&&cmd.action==='inspect')dialogue.reference=nextReference(cmd,target,this.focusRevision)
+      if(cmd.action==='send'&&this.currentTarget(target))dialogue.reference=null
       if(typeof proposed==='string')this.say(proposed)
       return proposed
     }
-    const cmd=parseCommand(text,target.team,target.providers)
     if(cmd.action==='silence'){this.emit({type:'silence'});return}
-    return this.dispatch(cmd,target)
+    const result=this.dispatch(cmd,target)
+    dialogue.reference=nextReference(cmd,target,this.focusRevision)
+    return result
   }
   dispatch(cmd,target=this.snapshot(),remote=false){
     let {action,agent,text=''}=cmd
     const cwd=target.cwd
-    if(cwd!==this.cwd||target.group!==this.group)return '目标任务已经变更，请重新指定。'
+    if(!this.currentTarget(target))return '目标任务已经变更，请重新指定。'
     if(action==='inspect')return inspect(this,cmd,target,remote)
     if(action==='clarify'){
       this.emit({type:'error',text})
@@ -235,7 +254,8 @@ export class Desk {
         return '未创建。'+reason
       }
     }
-    if(action==='assign')return this.propose(text,target,true)
+    if(action==='assign'||(['send','queue','redirect'].includes(action)&&requestsReview(text)))
+      return this.propose(text,agent?{...target,agent}:target,true)
     agent=agent||target.agent
     if(!agent)throw Error('请先添加或选择团队成员。')
     if(!this.members().some(m=>m.id===agent))return '该成员未参与当前任务，请重新指定。'
@@ -257,26 +277,37 @@ export class Desk {
     }
     if(target.turns[agent]!==s.task || target.cwd!==this.cwd) return this.notice(r,'目标任务已经变更，请重新指定。',remote)
     if(action==='cancel'){
+      const waiting=!!r.waiting
       this.stop(r)
+      if(waiting)return s.name+' 已移出队列，没有执行。'
       return r.job?'已请求停止，等待结果。':'没有正在执行的任务。'
     }
     if(!text || !['redirect','queue','send'].includes(action))throw Error('请说出具体任务')
     if(this.closing)throw Error('正在关闭工作台')
     if(action==='redirect' && r.waiting){
       r.waiting=text
-      s.queue=[]
-      return this.notice(r,'已替换排队中的任务。',remote)
+      this.discardQueue(r)
+      s.task=randomUUID()
+      this.note(r,'notice','已替换排队中的任务 · '+text)
+      this.show(r)
+      this.save()
+      this.receipt(r,'已替换排队中的任务')
+      return s.name+' 已替换排队中的任务。'
     }
     if(action==='redirect' && r.job){
+      const revised=r.job.stopping
       this.stop(r,text)
-      this.receipt(r,'正在中断，确认停止后继续')
-      return s.name+' 已请求中断，确认停止后再按新要求继续。'
+      const receipt=revised?'已更新要求，确认停止后按最新要求继续':'正在中断，确认停止后继续'
+      this.receipt(r,receipt)
+      return s.name+'，'+receipt+'。'
     }
     if(!r.job && !r.waiting){
       this.assertReady(r)
       if(target.running?.[agent])return this.notice(r,'上一轮已结束，请确认后重新发送。',remote)
       if(agent!==this.agent)this.select(cwd,agent)
-      return this.schedule(r,text)
+      const receipt=this.schedule(r,text)
+      if(remote&&r.job)return s.name+' 已受理，正在等 CLI 回复，尚未完成。'
+      return receipt
     }
     if(r.job?.stopping) return this.notice(r,'还没确认停止，请稍候。',remote)
     if(action!=='queue' && r.job?.turn && s.steer && !s.permission){
@@ -286,6 +317,7 @@ export class Desk {
     }
     s.queue.push(text)
     this.show(r)
+    this.save()
     this.receipt(r,'已排到本轮之后')
     if(!remote)this.say(labelOf(s)+'，已排到这轮之后。')
     return s.name+' 已排队，本轮结束后继续。'
@@ -314,6 +346,7 @@ export class Desk {
     if([...this.rooms.values()].some(other=>executionDir(other)===executionDir(r)&&other.job)){
       r.waiting=text
       r.s.task=randomUUID()
+      r.lastKind=''
       r.s.phase='waiting'
       r.s.activity=readable.waiting
       this.pending.push(r)
@@ -326,10 +359,10 @@ export class Desk {
     this.execute(r,text)
     return '已受理，任务号 '+r.s.task.slice(0,8)
   }
-  async execute(r,text){
+  async execute(r,text,task=randomUUID()){
     const s=r.s
     const job=r.job={turn:null,stopping:false,inflight:new Set(),prompts:[]}
-    s.task=randomUUID()
+    s.task=task
     s.started=Date.now();s.ended=0
     s.phase=r.session?'running':'opening'
     s.activity=readable[s.phase]
@@ -424,7 +457,9 @@ export class Desk {
       const [other]=this.pending.splice(i,1)
       const prompt=other.waiting
       other.waiting=null
-      this.schedule(other,prompt)
+      // Releasing the directory starts the same accepted request. A late
+      // cancel must still address it, but not a replacement request.
+      this.execute(other,prompt,other.s.task)
     }
   }
   inject(r,text,remote){
@@ -439,31 +474,45 @@ export class Desk {
     }).finally(()=>{
       job.inflight.delete(request)
       this.show(r)
+      this.save()
       this.receipt(r,entry.text.split(' · ')[0])
       if(!remote)this.say(labelOf(r.s)+'，'+entry.text.split(' · ')[0])
     })
     job.inflight.add(request)
     this.show(r)
+    this.save()
     return request.then(()=>entry.text.split(' · ')[0])
+  }
+  discardQueue(r){
+    if(!r.s.queue.length)return
+    this.note(r,'notice','已撤回以下排队补充，未发送\n'+r.s.queue.join('\n'))
+    r.s.queue=[]
   }
   stop(r,redirect){
     const job=r.job,s=r.s
-    s.queue=[]
+    this.discardQueue(r)
     if(r.waiting){
       this.pending=this.pending.filter(v=>v!==r)
       r.waiting=null
       s.phase='cancelled';s.activity='已移出队列'
+      this.note(r,'notice','已移出队列，没有执行。')
+      this.receipt(r,'已移出队列')
       this.show(r);this.save()
     }
     if(!job)return
-    if(job.stopping){if(!redirect)job.redirect=null;return}
-    job.stopping=true
+    // Only one cancel is in flight. Replace (or withdraw) its continuation
+    // until the CLI acknowledges the stop. Never auto-retry an unknown result.
+    if(redirect)this.note(r,'notice','确认停止后继续 · '+redirect)
+    else if(job.redirect)this.note(r,'notice','已撤回中断后的新要求。')
     job.redirect=redirect
+    if(job.stopping){this.show(r);this.save();return}
+    job.stopping=true
     s.phase='cancelling'
     s.activity=readable.cancelling
     for(const p of job.prompts.splice(0))p.resolve(null)
     s.permission=null
     this.show(r)
+    this.save()
     if(job.turn)job.turn.cancel().catch(e=>{
       if(job===r.job)this.notice(r,'中断尚未确认 · '+errorText(e))
     })
@@ -500,6 +549,7 @@ export class Desk {
     if(r.job || r.waiting || r.configuring)throw Error('请先结束当前任务')
     const old=r.session
     if(r.s.group)throw Error('并行任务保留原会话，请新建任务。')
+    this.focusRevision++
     this.rooms.delete(idOf(r.s.cwd,r.s.agent,r.s.group))
     const fresh=this.room(r.s.cwd,r.s.agent)
     if(r.s.settings)fresh.s.settings={...r.s.settings}

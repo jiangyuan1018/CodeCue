@@ -11,7 +11,7 @@ node scripts/board.mjs "$contents/Resources/Workspace.html"
 ln -s "$PWD/engine" "$contents/Resources/Runtime/engine"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
   -module-cache-path "$PWD/.build/modules" \
-  Sources/{BoardView,Model,Style,Preferences,Views,ScreenShare,Voice,VoiceMode}.swift \
+  Sources/{BoardView,Model,Style,Preferences,Views,ScreenShare,SpeechGate,Voice,VoiceMode}.swift \
   tests/PickerLive.swift -o "$contents/MacOS/PickerTest"
 export CODECUE_HOME="$temp/data"
 run_picker_test() {

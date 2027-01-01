@@ -32,7 +32,7 @@ cd CodeCue
 npm start
 ```
 
-On first launch, the script installs the locked dependencies, builds a locally signed `CodeCue.app` in the checkout and opens it. Keep Node.js and the CLIs installed. Text input works without a microphone or voice service key.
+On first launch, the script installs the locked dependencies, downloads and verifies about 13 MB of [local speech models](docs/voice-models.txt) from Hugging Face, then builds and opens a locally signed `CodeCue.app`. Keep Node.js and the CLIs installed. Text input works without a microphone or voice service key.
 
 1. Press **⌘O** to open a trusted folder. Use **管理团队** (Manage team) to add or rename agents.
 2. For a single agent, select the recipient and send a prompt. **A direct session can change files in your project.**
@@ -53,6 +53,7 @@ The app has launchers for Codex CLI, Claude Code, Kimi Code, Doubao CLI, DeepSee
 
 - Start with text or macOS dictation. Dictation can use Apple's online recognition and may treat speech as an instruction.
 - Doubao Realtime and MiniCPM are optional cloud voice providers. They receive audio and relevant team or task information. MiniCPM can receive the contents of a window or screen you explicitly share. Voice keys are stored in macOS Keychain.
+- **优先听我** (Prefer my voice) is on by default for both cloud providers. Speak a full sentence first, then interrupt naturally. Speaker matching runs locally and forgets the reference when the call ends. Similar voices and overlapping speech can still get through.
 - Session records and workspace copies live under `~/Library/Application Support/CodeCue` by default. CLIs use their own accounts, configuration and model services. Only open projects you trust.
 
 See the [detailed Chinese guide](docs/guide.zh-CN.md), [architecture notes](docs/design.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md). CodeCue is available under the [MIT License](LICENSE).

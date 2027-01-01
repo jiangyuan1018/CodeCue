@@ -208,16 +208,101 @@ export function inspection(raw,team=defaultTeam){
 }
 
 
-export function parseCommand(raw,team=defaultTeam,providers=catalog) {
-  let text = trim(raw.replace(/^\s*(?:小\s*[qQ]|Code\s*Cue)[，,\s]*/i,''))
-  const check=inspection(text,team)
+// An occasional misclassified memory request must not start a coding session.
+// Restrict this to conversational phrasing, not tasks such as “实现记住密码”.
+function conversationOnly(text,team) {
+  const line=text.trim().replace(/[。！!？?]+$/,'')
+  // A negative about dispatch/interrupt is not a constraint on a coding task.
+  const clauses=line.split(/[，,。！？!?；;\n]/).map(s=>s.trim())
+  if(/^(?:我还没说完|让我想想|我只是想讨论(?:下|一下)?|(?:先)?别动[，,。]\s*(?:先听我说|我想一下|让我想想))(?:[，,。]|$)/.test(line))return true
+  if(/^(?:先)?(?:别|不要|不用)停(?:手|下)?[，,。]\s*(?:任务)?继续(?:跑|做|执行|工作)?$/.test(line))return true
+  if(clauses.some(s=>/^(?:请|先|现在|暂时)?(?:什么都)?(?:别|不要|不用)(?:做任何操作|做任何事|操作|动手|做)$/.test(s)))return true
+  if(clauses.some(s=>/^(?:这次|现在|暂时|先|请你?|还是|我|你|我们|都|也|就)*(?:别|不要|不用|不能|不许|不需要|没让你|不)(?:再|真的|实际|给.{1,18})?(?:派单|派活|派发|分派|(?:派|发|分配|下达|下发|发起|安排|启动|执行)(?:任何|新的?|任何新的?)?任务)/.test(s)))return true
+  if(clauses.some(s=>/^(?:只需|只要|先|就)(?:记住|记下|记着)(?:就好|就行|即可)?$/.test(s)))return true
+  if(/^(?:先|暂时|现在|请|你|我们|我|就|只是)*(?:别取消|不要取消|不用取消|别中断|不要中断|(?:别|不要|不用|不)执行(?:了|[，,。]|$)|只聊聊|聊聊就好|只是问问|只讨论|先讨论|不做任何事)/.test(line))return true
+  const negated=/^(?:先|暂时|现在|请)?(?:别|不要|不用)让\s*(.+)/.exec(line)
+  if(negated&&(/^[他她它]/.test(negated[1])||addresses(negated[1],team)[0]?.index===0))return true
+  if(/^(?:我|我们|你|先|只是|就)*(?:问问|聊聊|讨论一下|说说而已)[，,。\s].*(?:先别|暂时不|不要|不用|不需要|不执行|不派)/.test(line))return true
+  if(/^(?:你觉得|你认为|你看|我们|咱们)?(?:要不要|要不|该不该|是不是应该|有没有必要)(?:先|再|请)?(?:让|叫|给|派|分配|安排|启动|执行|取消|创建)/.test(line))return true
+  if(/^(?:刚才|之前)(?:那个|说的|提到的)?(?:名字|名称|代号|项目名)(?:换成|改成|改叫|叫)/.test(line))return true
+  if (/^(?:那|你|还)*(?:记得|记不记得)(?:我|咱们|我们|刚才|之前|上面)/.test(line)) return true
+  if (/^(?:你|我|我们)?刚才.{0,40}(?:叫什么|是什么|是哪[个位种]|说了什么|说的什么)(?:名字|吗|呢)?$/.test(line)) return true
+  if (/(?:记住|记下|记着)(?:这个|这条|这些)?(?:信息|名字|名称|代号|项目名?|背景)?就(?:行|好|可以|够)了?$/.test(line)) return true
+  return /^(?:请|你|帮我|先|只要|就|只需)*(?:记住|记下|记一下|记着)(?:[，,：:\s]|这个|这件|刚才|我|项目|名字|$)/.test(line)
+    && !/(?:写入|写到|记到|保存到|修改|改成|实现|运行|检查|更新|README|\.md\b)/i.test(line)
+}
+
+export function memberQuestion(cmd){
+  return cmd.action==='progress'||(cmd.action==='inspect'&&['login','quota','model','effort','settings'].includes(cmd.field))
+}
+
+// Only a member ID and a read-only question carry over. Never replay the
+// previous task just because the user says "那 Claude 呢？".
+export function nextReference(cmd,target,revision){
+  const question=memberQuestion(cmd)
+  if(!question&&!['send','queue','redirect','switch','cancel'].includes(cmd.action))return
+  const agent=cmd.agent||target.agent
+  if(!agent||!target.team.some(m=>m.id===agent))return
+  const field=question&&cmd.field!=='settings'?(cmd.field||'progress'):undefined
+  return {agent,field,revision}
+}
+
+const referent=/^(?:(?:那么?|然后|所以|再)[，,\s]*)?(?:(?:请|你?帮我)?(让|给|叫|告诉|跟|交给|问问|问一下|查一下|看看|看下|取消|停止|中断)\s*)?(?:它|他|她|这位|那位|刚才那[个位](?:助手|成员|人)?|刚才的助手|上一个助手)(?:的)?[，,：:\s]*/
+export function parseCommand(raw,team=defaultTeam,providers=catalog,context={}) {
+  const text=trim(raw.replace(/^\s*(?:小\s*[qQ]|Code\s*Cue)[，,\s]*/i,''))
+  if(conversationOnly(text,team))return {action:'chat'}
+  const {subject,field}=context
+  // “把它停掉” refers to a member. “把开发服务器停掉” is still a prompt.
+  const stop=/^(?:那|先|麻烦|帮我|请)*把\s*(.{1,28}?)\s*(?:的)?(?:当前|正在执行的)?(任务)?(?:先|都)?(?:停掉|取消|中断|停止|停了)(?:了|吧)?$/.exec(text)
+  if(stop){
+    if(/^(?:它|他|她|刚才那位|刚才那个)$/.test(stop[1])){
+      if(!subject||!team.some(m=>m.id===subject))return clarify('你要停止哪位成员的任务？')
+      return {action:'cancel',agent:subject}
+    }
+    const {agent,error}=resolveAgent(stop[1],team)
+    if(agent)return {action:'cancel',agent}
+    if(stop[2]||addresses(stop[1],team).length||/^(?:全部|所有人|大家|所有|全部成员)$/.test(stop[1]))
+      return clarify(error||'请明确要停止的成员。')
+  }
+  function repeatQuestion(agent){
+    if(!agent||!field)return clarify('想查哪位成员的什么信息？')
+    return field==='progress'?{action:'progress',agent}:{action:'inspect',agent,field}
+  }
+  const also=/^(?:那么?|还有)?[，,\s]*(.{1,28}?)\s*呢$/.exec(text)
+  if(also&&addresses(also[1],team).some(m=>!m.index&&m.end===also[1].length)){
+    const {agent,error}=resolveAgent(also[1],team)
+    if(error)return clarify(error)
+    return repeatQuestion(agent)
+  }
+  const ref=referent.exec(text)
+  if(ref){
+    let tail=text.slice(ref[0].length).replace(/^(?:插话|补充(?:一下|一句)?)[，,:：\s]+/,'')
+    if(tail==='呢')return repeatQuestion(subject)
+    if(ref[1]==='跟')tail=trim(tail.replace(/^说/,''))
+    if(/^(?:取消|停止|中断)$/.test(ref[1]))tail=ref[1]+tail
+    const found=parseTask(tail,team,providers)
+    if(memberQuestion(found))return {...found,agent:found.agent||subject||''}
+    if(found.action==='silence'||found.action==='chat')return found
+    if(ref[1]||/^(?:继续|补充|再帮我|先停止|取消任务|停止任务)/.test(tail)){
+      if(!subject||!team.some(m=>m.id===subject))return clarify('你指的是哪位成员？')
+      if(found.agent||!['send','queue','redirect','cancel'].includes(found.action)||found.text==='')
+        return clarify('请确认要交给哪位成员，以及具体要求。')
+      return {...found,agent:subject}
+    }
+  }
+  const cmd=parseTask(text,team,providers)
+  return subject&&memberQuestion(cmd)&&!cmd.agent?{...cmd,agent:subject}:cmd
+}
+
+function parseTask(text,team,providers){
+  const check=inspection(text,team)||(/^那么?/.test(text)&&inspection(text.replace(/^那么?[，,\s]*/,''),team))
   if(check)return check
   const add=creation(text,team,providers)
   if(add)return add
   const remove=/^(?:(?:请|帮我|麻烦|从团队中)\s*)*(?:删除|移除|踢出|删掉|移走|解散)\s*(.+)$/i.exec(text)
   if(remove && (/^(?:成员|助手|智能体|agent)/i.test(remove[1]) || resolveAgent(remove[1],team).agent))
     return clarify('请在「管理团队」中选择要移除的成员。')
-  const head = /^(?:(?:只|麻烦|请|帮我|再)?(?:让|叫|用|交给|问问|问一下|问|切到|切换到|切回|转到|给|请)|取消|停止|中断|查一下|查看)/.exec(text)?.[0] ?? ''
+  const head = /^(?:只|先|现在|刚刚|刚才|再|麻烦你?|请你?|你?帮我|我想|那|然后|接着)*(?:让|叫|用|交给|告诉|问问|问一下|问|切到|切换到|切回|转到|给|请|取消|停止|中断|查一下|查查|查看|查|看看|看下)/.exec(text)?.[0] ?? ''
   const rest = trim(text.slice(head.length))
   const match=addresses(rest,team)[0]
   let agent = ''
@@ -227,13 +312,21 @@ export function parseCommand(raw,team=defaultTeam,providers=catalog) {
     text = trim(rest.slice(match.end)).replace(/^(?:的|帮我)/,'')
     if(/^(?:\d+|[一二三四五六七八九]号)/.test(text) && !/^\s*[，,。:：]/.test(rest.slice(match.end)))
       return clarify('没有找到该编号的成员，请核对名称。')
-    text = trim(text.replace(/^(?:插话|补充(?:一下)?)[，,:：\s]+/,''))
-    if (/^(?:取消|停止|中断)/.test(head) && /^(?:(?:当前|这个|正在运行的)?任务)?$/.test(text)) text = '取消任务'
+    text = trim(text.replace(/^(?:插话|补充(?:一下)?|(?:派|分配|下达?)(?:一?个|一项)?任务)[，,。:：\s]+/,''))
+    if (/(?:取消|停止|中断)$/.test(head) && /^(?:(?:当前|这个|正在运行的)?任务)?$/.test(text)) text = '取消任务'
     if (!text) return {action:'switch',agent}
-  } else if(/^[@＠]/.test(rest) || /(?:让|交给|切回|转到|切到|切换到)$/.test(head))
+  } else if(/^[@＠]/.test(rest) || /(?:让|交给|切回|转到|切到|切换到)$/.test(head)
+    || (/给$/.test(head)&&/^.{1,24}?(?:派|分配|下达?)(?:一?个|一项)?任务/.test(rest))
+    || (/(?:取消|停止|中断)$/.test(head)&&/^.{1,24}的(?:当前)?任务$/.test(rest)))
     return clarify('没有找到点名的成员，请检查名称。')
-  if (/^(?:别说了|安静|停止播报|暂停播报|停一下|先停一下|静音|闭嘴)$/.test(text)) return {action:'silence',agent}
-  if (/^(?:现在|目前|查一下|查|看看|汇报一下|报告一下|汇报|播报|任务|最新|查看)*(?:进度|进展|状态|做到哪|查到哪|到哪|做完|好了|干到哪|完成|怎么样)(?:儿|里|了|如何|怎么样|吗|没有|没|啦|呢)*$/.test(text)) return {action:'progress',agent}
+  if (agent&&conversationOnly(text,team))return {action:'chat'}
+  if (/^(?:别说了|安静|停止播报|暂停播报|(?:先)?(?:停一下|等一下|等等|等会儿?)|静音|闭嘴)(?:[，,。\s]*(?:(?:任务)?继续(?:干活|执行|跑|工作|做)?|我还没说完|(?:先)?听我说(?:完)?))?$/.test(text)) return {action:'silence',agent}
+  const query=text.replace(/\s+/g,'')
+    .replace(/^(?:那边|那个|这个|那|请|帮我|再|现在|目前|刚才|刚刚|查一下|查|看看|看下|汇报一下|报告一下|汇报|播报|任务|最新|查看|已经|上一轮|这轮|后台|做的那件事|的)+/,'')
+    .replace(/^做[得的]怎么样/,'怎么样')
+  if (/^(?:有|是什么|什么|还)?(?:进度|进展|状态|做到哪|查到哪|到哪|做完|跑完|好了|干到哪|完成|结束|怎么样|在做什么|在干嘛|忙不忙|忙|跑[得的]怎么样)(?:儿|里|一步|了|如何|怎么样|吗|没有|没|啦|呢|啊)*$/.test(query)
+    || /^(?:还|是|是否|有没有)*在(?:运行|跑|工作|执行)(?:中|着|的任务)?(?:吗|呢|么|嘛)?$/.test(query))
+    return {action:'progress',agent}
   if (/^(?:(?:请|先|立即|马上|帮我)?(?:取消|终止|停止|停掉|中断)(?:当前|这个|本轮|这轮)?(?:的)?(?:任务|执行|操作|运行|工作)?|(?:先)?(?:别|不要|停止)(?:再)?(?:写|改|修改|写入)(?:代码|文件)?(?:了)?)$/.test(text)) return {action:'cancel',agent}
   if(/^(?:先)?(?:别|不要)(?:再)?(?:写|改|修改|写入)(?:代码|文件)?(?:了)?[，,。\s]+.+/.test(text)) return {action:'redirect',agent,text}
   const redirect = /^(?:(?:先|马上|立即)?(?:停掉这轮|停止当前任务|中断当前任务|先别改了|别改了|别写了|停掉当前任务)|改为|现在改成)[，,。:：\s]*(.+)$/.exec(text)

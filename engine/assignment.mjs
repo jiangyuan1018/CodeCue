@@ -20,7 +20,23 @@ function participants(source,team){
 }
 
 export function mentionsTeam(source,team) {
-  return typeof source==='string' && new Set(participants(source,team).map(m=>m.agent||m.name)).size>1
+  if(typeof source!=='string')return false
+  const people=participants(source,team)
+  if(new Set(people.map(m=>m.agent||m.name)).size>1)return true
+  // “Claude 查文档，另一个看测试” is missing a recipient. Do not put
+  // both jobs into the only named member's session.
+  return people.length>0 && source.split(/[，,。；;\n]/).slice(1).some(part=>{
+    const other=/^\s*(?:让|请|再让)?(?:另一个(?:人|成员|助手)?|其他人|其余成员)\s*(.+)$/.exec(part)
+    return other&&action.test(other[1])
+  })
+}
+
+// Review of the dispatch is different from a task to write a draft.
+export function requestsReview(source){
+  const line=source.replace(/“[^”]*”|「[^」]*」|"[^"]*"/g,'')
+  return /(?:等我(?:先)?(?:确认|同意|批准)|先(?:让|给)我确认|(?:我确认|确认后|确认以后|确认完)(?:才|再)(?:派|发|开始|执行|启动))/.test(line)
+    || /(?:先|只)(?:给我看|生成|做|列出|拟)(?:一份|一个)?(?:分工|派单|任务)草稿/.test(line)
+    || /(?:^|[，,。；;\n])\s*(?:暂时|先)?(?:别|不要|不用)(?:直接|立即)?执行\s*(?:[，,。！!；;\n]|$)/.test(line)
 }
 
 // Return a draft only. Caller shows it for confirmation, never starts jobs here.
